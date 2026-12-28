@@ -4,14 +4,12 @@ import {
   createFileRoute,
   redirect,
   useRouter,
-  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import {
   Activity,
   BarChart3,
   Bot,
-  ChevronRight,
   Gavel,
   Gift,
   LayoutDashboard,
@@ -27,7 +25,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -209,10 +207,6 @@ function DashboardLayout() {
   const dashboard = useDashboard();
   const router = useRouter();
   const navigate = Route.useNavigate();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const currentPage = navGroups.flatMap((group) => group.items).find((item) =>
-    pathname === item.to || pathname.startsWith(`${item.to}/`),
-  )?.title ?? "Dashboard";
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -248,11 +242,11 @@ function DashboardLayout() {
   const activeServer = dashboard.snapshot?.guildId;
 
   return (
-    <SidebarProvider>
+    <SidebarProvider style={{ "--sidebar-width": "15rem" } as CSSProperties}>
       <Sidebar>
-        <SidebarHeader className="gap-4 border-b border-sidebar-border px-5 py-5">
+        <SidebarHeader className="gap-3 px-6 pb-3 pt-6">
           <div className="flex items-center gap-3">
-            <Avatar className="size-9 shrink-0 rounded-lg">
+            <Avatar className="size-7 shrink-0 rounded-lg">
               {bot?.avatarUrl ? <AvatarImage src={bot.avatarUrl} alt="" /> : null}
               <AvatarFallback className="rounded-lg bg-(image:--gradient-primary) text-primary-foreground">
                 <Bot className="size-5" />
@@ -283,7 +277,7 @@ function DashboardLayout() {
             </Select>
           ) : null}
         </SidebarHeader>
-        <SidebarContent className="gap-1 px-2 py-3">
+        <SidebarContent className="gap-3 px-3 py-3">
           <NavLinks />
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border p-3">
@@ -307,21 +301,17 @@ function DashboardLayout() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-sidebar px-4 md:hidden">
           <div className="flex min-w-0 items-center gap-3">
           <SidebarTrigger aria-label="Open menu" />
-          <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="hidden text-muted-foreground sm:inline">Dashboard</span>
-            <ChevronRight className="hidden size-3.5 text-muted-foreground sm:block" />
-            <span className="truncate font-medium">{currentPage}</span>
-          </div>
+          <span className="truncate text-base font-semibold">{botName}</span>
           </div>
           <span className="flex shrink-0 items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground">
             <span className={`size-1.5 rounded-full ${bot ? "bg-success" : "bg-muted-foreground"}`} />
             {bot ? "Connected" : "Not connected"}
           </span>
         </header>
-        <div className="mx-auto w-full max-w-7xl px-4 py-6 pb-12 md:px-8 md:py-8 lg:px-10">
+        <div className="w-full min-w-0 p-4 pb-12 sm:p-6 md:p-8">
           <Outlet />
         </div>
       </SidebarInset>

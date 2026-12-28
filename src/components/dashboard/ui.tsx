@@ -25,10 +25,10 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col items-start justify-between gap-4 border-b border-border pb-6 lg:flex-row lg:items-center">
+    <div className="mb-6 flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-center">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-[28px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
       {action}
     </div>
@@ -37,7 +37,7 @@ export function PageHeader({
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("min-w-0 rounded-lg border border-border bg-card", className)}>{children}</div>
+    <div className={cn("min-w-0 rounded-xl border border-border bg-card", className)}>{children}</div>
   );
 }
 
