@@ -6,14 +6,19 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ApplyIssues, ApplyStatus } from "@/components/dashboard/apply-status";
+import { DirectoryProvider } from "@/components/dashboard/id-picker";
 import { SettingsEditor } from "@/components/dashboard/settings-editor";
 import { PageHeader, Panel } from "@/components/dashboard/ui";
 import { Button } from "@/components/ui/button";
 import { resetModule, saveModule } from "@/lib/customize.functions";
-import { customizationQuery, moduleQuery, useBotConnected } from "@/lib/dashboard-queries";
+import { customizationQuery, moduleQuery, useBotConnected, useCanEdit, useDashboard } from "@/lib/dashboard-queries";
 import type { JsonObject } from "@/lib/settings-schema";
 
 export const Route = createFileRoute("/_authenticated/settings/$module")({
+  validateSearch: (search: Record<string, unknown>): { section?: string } => {
+    const section = search["section"];
+    return typeof section === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(section) ? { section } : {};
+  },
   loader: async ({ context, params }) => {
     const detail = await context.queryClient.ensureQueryData(moduleQuery(params.module));
     if (!detail) throw notFound();
@@ -48,7 +53,9 @@ export const Route = createFileRoute("/_authenticated/settings/$module")({
 
 function ModulePage() {
   const { module } = Route.useParams();
-  const { server } = Route.useSearch();
+  const { server, section } = Route.useSearch();
+  const canEdit = useCanEdit();
+  const { snapshot } = useDashboard();
   const detail = useSuspenseQuery(moduleQuery(module)).data;
   const queryClient = useQueryClient();
   const connected = useBotConnected();
@@ -100,13 +107,19 @@ function ModulePage() {
       </Link>
       <PageHeader
         title={detail.label}
-        description="Open a section, change what you need, then save."
+        description={canEdit ? "Open a section, change what you need, then save." : "You can look at these settings; changing them needs editor access."}
         action={<ApplyStatus changedAt={detail.customizedAt} report={detail.report} connected={connected} />}
       />
       <ApplyIssues changedAt={detail.customizedAt} report={detail.report} />
       <Panel className="p-3 md:p-4">
-        <SettingsEditor value={value} defaults={detail.defaults} onChange={setDraft} />
+        <DirectoryProvider value={{ channels: snapshot?.channels ?? [], roles: snapshot?.roles ?? [] }}>
+          {/* Viewers get the same form with every control switched off. */}
+          <fieldset disabled={!canEdit} className="min-w-0">
+            <SettingsEditor value={value} defaults={detail.defaults} openSection={section} onChange={setDraft} />
+          </fieldset>
+        </DirectoryProvider>
       </Panel>
+      {canEdit ? (
       <div className="sticky bottom-0 -mx-4 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
         {detail.saved ? (
           <Button
@@ -130,6 +143,7 @@ function ModulePage() {
           Save changes
         </Button>
       </div>
+      ) : null}
     </>
   );
 }

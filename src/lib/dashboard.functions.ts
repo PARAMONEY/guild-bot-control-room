@@ -2,17 +2,22 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { accessLevel, requireAccess, type AccessLevel } from "./access";
 import {
   botSchema,
   caseSchema,
+  channelSchema,
   commandSchema,
   giveawaySchema,
   guildInfoSchema,
   leaderboardEntrySchema,
   readStored,
+  roleSchema,
   suggestionSchema,
   ticketSchema,
   type BotInfo,
+  type ChannelInfo,
+  type RoleInfo,
   type CommandInfo,
   type Giveaway,
   type GuildInfo,
@@ -49,10 +54,16 @@ export interface Snapshot {
   tickets: Ticket[];
   giveaways: Giveaway[];
   suggestions: Suggestion[];
+  channels: ChannelInfo[];
+  roles: RoleInfo[];
 }
 
 export interface Dashboard {
+  /** Null when this account has no access at all. */
+  access: AccessLevel | null;
   isOwner: boolean;
+  /** When the bot last sent anything. */
+  botSeenAt: string | null;
   email: string | null;
   servers: ServerSummary[];
   snapshot: Snapshot | null;
@@ -68,14 +79,28 @@ export const getDashboard = createServerFn({ method: "GET" })
     const rawEmail: unknown = context.claims["email"];
     const email = typeof rawEmail === "string" ? rawEmail : null;
 
-    const role = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-    if (role.error) throw new Error("Could not check dashboard access");
-    if (!role.data) {
-      return { isOwner: false, email, servers: [], snapshot: null, events: [], connection: null };
+    let access = await accessLevel(supabase, userId);
+    if (!access) {
+      // Someone the owner invited gets their access on their first visit.
+      const claimed = await supabase.rpc("claim_team_access");
+      if (!claimed.error) access = await accessLevel(supabase, userId);
+    }
+    if (!access) {
+      return {
+        access: null,
+        isOwner: false,
+        botSeenAt: null,
+        email,
+        servers: [],
+        snapshot: null,
+        events: [],
+        connection: null,
+      };
     }
 
     const [list, conn] = await Promise.all([
-      supabase.from("server_snapshots").select("guild_id, guild").order("guild_id"),
+      supabase.from("server_snapshots").select("guild_id, guild, synced_at").order("guild_id"),
+      // Only the owner can read the connection; others get no row.
       supabase
         .from("bot_connections")
         .select("token_hint, created_at, last_sync_at")
@@ -118,6 +143,8 @@ export const getDashboard = createServerFn({ method: "GET" })
           tickets: readStored(z.array(ticketSchema), row.tickets, []),
           giveaways: readStored(z.array(giveawaySchema), row.giveaways, []),
           suggestions: readStored(z.array(suggestionSchema), row.suggestions, []),
+          channels: readStored(z.array(channelSchema), row.channels, []),
+          roles: readStored(z.array(roleSchema), row.roles, []),
         };
       }
       events = ev.data.map((e) => ({
@@ -130,8 +157,11 @@ export const getDashboard = createServerFn({ method: "GET" })
       }));
     }
 
+    const lastSnapshot = list.data.map((row) => row.synced_at).sort().at(-1) ?? null;
     return {
-      isOwner: true,
+      access,
+      isOwner: access === "admin",
+      botSeenAt: conn.data?.last_sync_at ?? lastSnapshot,
       email,
       servers,
       snapshot,
@@ -151,8 +181,7 @@ export const createConnectionKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ token: string }> => {
     const { supabase, userId } = context;
-    const role = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-    if (role.error || !role.data) throw new Error("Only the dashboard owner can do this");
+    await requireAccess(supabase, userId, "admin");
 
     const token = generateToken();
     const tokenHash = await hashToken(token);

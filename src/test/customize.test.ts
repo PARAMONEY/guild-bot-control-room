@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { humanize } from "@/components/dashboard/settings-editor";
+import { humanize } from "@/lib/settings-tools";
 import {
   applyState,
   brandingSchema,

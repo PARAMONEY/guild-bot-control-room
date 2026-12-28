@@ -5,7 +5,8 @@
  *
  * Connects the bot to your web dashboard:
  *  - sends a summary of the bot (servers, commands, leaderboard, moderation cases,
- *    tickets, giveaways, suggestions, command usage) about once a minute;
+ *    tickets, giveaways, suggestions, command usage, daily statistics, channel and
+ *    role names) about once a minute;
  *  - picks up what you change in the dashboard (name, avatar, banner, about text,
  *    status, nickname, brand colour, command switches and module settings) within
  *    about 15 seconds and applies it, then reports back whether it worked.
@@ -27,6 +28,8 @@ try { require('dotenv').config({ quiet: true }); } catch { /* the bot loads .env
 const SYNC_EVERY_MS = 60_000;
 const SETTINGS_EVERY_MS = 15_000;
 const MAX_QUEUED_EVENTS = 500;
+const ANALYTICS_DAYS = 120;
+const CHANNEL_KINDS = { 0: 'text', 2: 'voice', 4: 'category', 5: 'announcement', 13: 'stage', 15: 'forum', 16: 'forum' };
 const TAG = '[DashboardSync]';
 const STATE_FILE = path.join(__dirname, '.dashboard-sync-state.json');
 const PRIVATE = /token|secret|password|cookie|decryption|^MongoURI$|^WebhookURL$|^SavePath$|^Workers$/i;
@@ -96,6 +99,84 @@ async function rows(db, collection, filter, sort, limit) {
   }
 }
 
+async function aggregate(db, collection, pipeline) {
+  if (!db) return [];
+  try {
+    return await db.collection(collection).aggregate(pipeline).toArray();
+  } catch (error) {
+    console.warn(`${TAG} Could not read ${collection}: ${error.message}`);
+    return [];
+  }
+}
+
+/** Messages, member count, joins and leaves per day, and what became of new members. */
+async function guildAnalytics(db, guildId) {
+  const since = new Date(Date.now() - ANALYTICS_DAYS * 86_400_000);
+  const perDay = (field) => [
+    { $match: { guildId, [field]: { $gte: since } } },
+    { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: `$${field}`, timezone: 'UTC' } }, n: { $sum: 1 } } },
+  ];
+  const [activity, joins, leaves, outcomes] = await Promise.all([
+    aggregate(db, 'v2_daily_activity', [
+      { $match: { guildId, day: { $gte: since.toISOString().slice(0, 10) } } },
+      { $sort: { observedAt: 1 } },
+      { $group: { _id: '$day', messages: { $sum: '$messages' }, members: { $last: '$members' } } },
+    ]),
+    aggregate(db, 'v2_member_cohorts', perDay('joinedAt')),
+    aggregate(db, 'v2_member_cohorts', perDay('leftAt')),
+    aggregate(db, 'v2_member_cohorts', [
+      { $match: { guildId, joinedAt: { $gte: since } } },
+      { $group: { _id: { day7: '$day7', day30: '$day30' }, n: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const days = new Map();
+  const dayOf = (key) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key))) return null;
+    if (!days.has(key)) days.set(key, { day: key, messages: 0, members: null, joins: 0, leaves: 0 });
+    return days.get(key);
+  };
+  for (const row of activity) {
+    const entry = dayOf(row._id);
+    if (!entry) continue;
+    entry.messages = number(row.messages);
+    entry.members = Number.isFinite(row.members) ? row.members : null;
+  }
+  for (const row of joins) { const entry = dayOf(row._id); if (entry) entry.joins = number(row.n); }
+  for (const row of leaves) { const entry = dayOf(row._id); if (entry) entry.leaves = number(row.n); }
+
+  const retention = { joins: 0, day7: { retained: 0, left: 0, unknown: 0 }, day30: { retained: 0, left: 0, unknown: 0 } };
+  for (const row of outcomes) {
+    const amount = number(row.n);
+    retention.joins += amount;
+    for (const period of ['day7', 'day30']) {
+      const outcome = row._id?.[period];
+      if (Object.hasOwn(retention[period], outcome)) retention[period][outcome] += amount;
+    }
+  }
+  return { daily: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-400), retention };
+}
+
+function channelList(guild) {
+  return [...(guild.channels?.cache?.values() || [])]
+    .filter((channel) => CHANNEL_KINDS[channel.type])
+    .sort((a, b) => number(a.rawPosition) - number(b.rawPosition))
+    .slice(0, 500)
+    .map((channel) => ({ id: String(channel.id), name: clip(channel.name, 120), kind: CHANNEL_KINDS[channel.type] }));
+}
+
+function roleList(guild) {
+  return [...(guild.roles?.cache?.values() || [])]
+    .filter((role) => role.id !== guild.id)
+    .sort((a, b) => number(b.rawPosition) - number(a.rawPosition))
+    .slice(0, 250)
+    .map((role) => ({
+      id: String(role.id),
+      name: clip(role.name, 120),
+      color: /^#[0-9a-fA-F]{6}$/.test(role.hexColor || '') && role.hexColor !== '#000000' ? role.hexColor : null,
+    }));
+}
+
 function userLookup(client, guild) {
   const find = (id) => guild.members.cache.get(id)?.user || client.users.cache.get(id) || null;
   return {
@@ -132,13 +213,14 @@ function commandList(client) {
 
 async function guildSummary(client, guild, db) {
   const guildId = guild.id;
-  const [levels, cases, tickets, giveaways, suggestions, metrics] = await Promise.all([
+  const [levels, cases, tickets, giveaways, suggestions, metrics, analytics] = await Promise.all([
     rows(db, 'v2_level_profiles', { guildId }, { totalXp: -1 }, 100),
     rows(db, 'v2_moderation_cases', { guildId }, { createdAt: -1 }, 100),
     rows(db, 'v2_ticket_cases', { guildId }, { ticketNumber: -1 }, 100),
     rows(db, 'v2_giveaways', { guildId }, { endsAt: -1 }, 50),
     rows(db, 'v2_suggestions', { guildId }, { createdAt: -1 }, 100),
     rows(db, 'v2_guild_metrics', { guildId }, {}, 1),
+    guildAnalytics(db, guildId),
   ]);
 
   const users = userLookup(client, guild);
@@ -158,6 +240,9 @@ async function guildSummary(client, guild, db) {
     roleCount: number(guild.roles?.cache?.size),
     emojiCount: number(guild.emojis?.cache?.size),
     totalMessages: number(metrics[0]?.totalMessages),
+    analytics,
+    channels: channelList(guild),
+    roles: roleList(guild),
     leaderboard: levels.map((row) => ({
       userId: clip(row.userId, 32),
       username: clip(users.name(row.userId), 100),
@@ -211,7 +296,7 @@ async function guildSummary(client, guild, db) {
 
 module.exports = {
   name: 'dashboard-sync',
-  version: '2.0.0',
+  version: '2.1.0',
   description: 'Connects the bot to the web dashboard',
 
   create(context) {
@@ -571,7 +656,7 @@ module.exports = {
       },
 
       // Exposed for testing.
-      _internals: { sync, pollSettings, onInteraction, queuedEvents, get compiled() { return compiled; } },
+      _internals: { sync, guildAnalytics, pollSettings, onInteraction, queuedEvents, get compiled() { return compiled; } },
     };
   },
 };

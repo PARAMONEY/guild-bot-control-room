@@ -210,41 +210,72 @@ export type Database = {
       }
       server_snapshots: {
         Row: {
+          analytics: NonNullable<Json>
           bot: NonNullable<Json>
           cases: NonNullable<Json>
+          channels: NonNullable<Json>
           commands: NonNullable<Json>
           giveaways: NonNullable<Json>
           guild: NonNullable<Json>
           guild_id: string
           leaderboard: NonNullable<Json>
+          roles: NonNullable<Json>
           suggestions: NonNullable<Json>
           synced_at: string
           tickets: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
+          analytics?: NonNullable<Json>
           bot?: NonNullable<Json>
           cases?: NonNullable<Json>
+          channels?: NonNullable<Json>
           commands?: NonNullable<Json>
           giveaways?: NonNullable<Json>
           guild?: NonNullable<Json>
           guild_id: string
           leaderboard?: NonNullable<Json>
+          roles?: NonNullable<Json>
           suggestions?: NonNullable<Json>
           synced_at?: string
           tickets?: NonNullable<Json>
         }
         Update: {
+          analytics?: NonNullable<Json>
           bot?: NonNullable<Json>
           cases?: NonNullable<Json>
+          channels?: NonNullable<Json>
           commands?: NonNullable<Json>
           giveaways?: NonNullable<Json>
           guild?: NonNullable<Json>
           guild_id?: string
           leaderboard?: NonNullable<Json>
+          roles?: NonNullable<Json>
           suggestions?: NonNullable<Json>
           synced_at?: string
           tickets?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      team_invites: {
+        Row: {
+          created_at: string
+          email: string
+          invited_by: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          invited_by: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          invited_by?: string
+          role?: Database["public"]["Enums"]["app_role"]
         }
         Relationships: []
       }
@@ -272,6 +303,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_edit: { Args: { _user_id: string }; Returns: boolean }
+      can_view: { Args: { _user_id: string }; Returns: boolean }
+      claim_team_access: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      command_usage: { Args: { _days: number; _guild: string }; Returns: Json }
+      grant_team_access: {
+        Args: { _email: string; _role: Database["public"]["Enums"]["app_role"] }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -279,9 +321,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      list_team: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          joined: boolean
+          role: Database["public"]["Enums"]["app_role"]
+        }[]
+      }
+      revoke_team_access: { Args: { _email: string }; Returns: undefined }
     }
     Enums: {
-      app_role: "admin"
+      app_role: "admin" | "editor" | "viewer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -409,7 +460,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin"],
+      app_role: ["admin", "editor", "viewer"],
     },
   },
 } as const

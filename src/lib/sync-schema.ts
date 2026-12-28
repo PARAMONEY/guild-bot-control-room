@@ -94,7 +94,45 @@ export const guildInfoSchema = z.object({
   totalMessages: count,
 });
 
+export const channelSchema = z.object({
+  id: z.string().min(1).max(32),
+  name: text(120),
+  /** "text", "voice", "category", "announcement", "forum", "stage" or "thread". */
+  kind: text(20),
+});
+
+export const roleSchema = z.object({
+  id: z.string().min(1).max(32),
+  name: text(120),
+  color: optionalText(9),
+});
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const dailyActivitySchema = z.object({
+  day,
+  messages: count,
+  /** Member count at the end of that day; null when the bot was not running. */
+  members: z.number().nullable().default(null),
+  joins: count,
+  leaves: count,
+});
+
+const outcomeSchema = z.object({ retained: count, left: count, unknown: count });
+const NO_OUTCOME = { retained: 0, left: 0, unknown: 0 };
+
+export const analyticsSchema = z.object({
+  daily: z.array(dailyActivitySchema).max(400).default([]),
+  /** What happened to members who joined: still here after 7 and 30 days, or gone. */
+  retention: z
+    .object({ joins: count, day7: outcomeSchema.default(NO_OUTCOME), day30: outcomeSchema.default(NO_OUTCOME) })
+    .default({ joins: 0, day7: NO_OUTCOME, day30: NO_OUTCOME }),
+});
+export const EMPTY_ANALYTICS = analyticsSchema.parse({});
+
 export const guildPayloadSchema = guildInfoSchema.extend({
+  analytics: analyticsSchema.default(EMPTY_ANALYTICS),
+  channels: z.array(channelSchema).max(500).default([]),
+  roles: z.array(roleSchema).max(250).default([]),
   leaderboard: z.array(leaderboardEntrySchema).max(100).default([]),
   cases: z.array(caseSchema).max(100).default([]),
   tickets: z.array(ticketSchema).max(100).default([]),
@@ -132,6 +170,10 @@ export type Ticket = z.infer<typeof ticketSchema>;
 export type Giveaway = z.infer<typeof giveawaySchema>;
 export type Suggestion = z.infer<typeof suggestionSchema>;
 export type GuildInfo = z.infer<typeof guildInfoSchema>;
+export type ChannelInfo = z.infer<typeof channelSchema>;
+export type RoleInfo = z.infer<typeof roleSchema>;
+export type DailyActivity = z.infer<typeof dailyActivitySchema>;
+export type Analytics = z.infer<typeof analyticsSchema>;
 export type SyncPayload = z.infer<typeof syncPayloadSchema>;
 
 /** Reads a stored value back, falling back instead of throwing on old or odd data. */

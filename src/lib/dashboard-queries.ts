@@ -1,7 +1,10 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
-import { getBrandImages, getCustomization, getModule } from "./customize.functions";
+import { allows } from "./access";
+import { getAnalytics } from "./analytics.functions";
+import { getBrandImages, getCustomization, getModule, getSearchIndex } from "./customize.functions";
+import { getTeam } from "./team.functions";
 import { getDashboard } from "./dashboard.functions";
 
 export const dashboardQuery = (server: string | undefined) =>
@@ -39,7 +42,30 @@ export const moduleQuery = (module: string) =>
 
 /** True while the bot has sent an update in the last few minutes. */
 export function useBotConnected(): boolean {
-  const { connection } = useDashboard();
-  if (!connection?.lastSyncAt) return false;
-  return Date.now() - Date.parse(connection.lastSyncAt) < 3 * 60_000;
+  const { botSeenAt } = useDashboard();
+  if (!botSeenAt) return false;
+  return Date.now() - Date.parse(botSeenAt) < 3 * 60_000;
 }
+
+/** False for viewers: they see everything but change nothing. */
+export function useCanEdit(): boolean {
+  return allows(useDashboard().access, "editor");
+}
+
+export const analyticsQuery = (server: string | null, days: number) =>
+  queryOptions({
+    queryKey: ["analytics", server, days],
+    queryFn: () => getAnalytics({ data: { server, days } }),
+    refetchInterval: 60_000,
+  });
+
+export const searchIndexQuery = queryOptions({
+  queryKey: ["settings-search"],
+  queryFn: () => getSearchIndex(),
+  staleTime: 5 * 60_000,
+});
+
+export const teamQuery = queryOptions({
+  queryKey: ["team"],
+  queryFn: () => getTeam(),
+});

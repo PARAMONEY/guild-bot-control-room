@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database, Json } from "@/integrations/supabase/types";
+import { requireAccess } from "./access";
 import {
   EMPTY_BRANDING,
   IMAGE_KINDS,
@@ -18,21 +19,31 @@ import {
   type Branding,
   type JsonObject,
 } from "./settings-schema";
+import {
+  getAt,
+  moduleEnabled,
+  moduleSwitchPath,
+  searchEntries,
+  setAt,
+  settingsFileSchema,
+  type SearchEntry,
+  type SettingsFile,
+} from "./settings-tools";
 import { commandSchema, readStored, type CommandInfo } from "./sync-schema";
 
 const toJson = (value: unknown) => JSON.parse(JSON.stringify(value)) as NonNullable<Json>;
 
-/** Every change here is for the dashboard owner only; the database enforces it again. */
-async function assertOwner(supabase: SupabaseClient<Database>, userId: string) {
-  const role = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-  if (role.error || !role.data) throw new Error("Only the dashboard owner can do this");
-}
+/** Viewers may read, editors and the owner may change; the database enforces it again. */
+const assertViewer = (supabase: SupabaseClient<Database>, userId: string) => requireAccess(supabase, userId, "viewer");
+const assertEditor = (supabase: SupabaseClient<Database>, userId: string) => requireAccess(supabase, userId, "editor");
 
 export interface ModuleSummary {
   module: string;
   label: string;
   customizedAt: string | null;
   report: ApplyReport | null;
+  /** The module's main switch; null when it has none. */
+  enabled: boolean | null;
 }
 
 export interface Customization {
@@ -63,12 +74,12 @@ export const getCustomization = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<Customization> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertViewer(supabase, userId);
 
     const [settings, saved, defaults, catalog, reports, images] = await Promise.all([
       supabase.from("bot_settings").select("*").eq("id", 1).single(),
-      supabase.from("module_settings").select("module, updated_at"),
-      supabase.from("module_defaults").select("module, label").order("label"),
+      supabase.from("module_settings").select("module, updated_at, document"),
+      supabase.from("module_defaults").select("module, label, document").order("label"),
       supabase.from("command_catalog").select("*").order("name"),
       supabase.from("apply_reports").select("*"),
       supabase.from("brand_images").select("kind"),
@@ -97,12 +108,17 @@ export const getCustomization = createServerFn({ method: "GET" })
         subcommands: readStored(commandSchema.shape.subcommands, row.subcommands, []),
         locked: row.locked,
       })),
-      modules: defaults.data.map((row) => ({
-        module: row.module,
-        label: row.label || row.module,
-        customizedAt: saved.data.find((s) => s.module === row.module)?.updated_at ?? null,
-        report: byKey.get(`module:${row.module}`) ?? null,
-      })),
+      modules: defaults.data.map((row) => {
+        const custom = saved.data.find((s) => s.module === row.module);
+        const document = readStored(moduleDocumentSchema, custom?.document ?? row.document, {});
+        return {
+          module: row.module,
+          label: row.label || row.module,
+          customizedAt: custom?.updated_at ?? null,
+          report: byKey.get(`module:${row.module}`) ?? null,
+          enabled: moduleEnabled(row.module, document),
+        };
+      }),
       hasAvatar: images.data.some((row) => row.kind === "avatar"),
       hasBanner: images.data.some((row) => row.kind === "banner"),
     };
@@ -112,7 +128,7 @@ export const getBrandImages = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ avatar: string | null; banner: string | null }> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertViewer(supabase, userId);
     const images = await supabase.from("brand_images").select("kind, data_url");
     if (images.error) throw new Error("Could not load the pictures");
     const find = (kind: string) => images.data.find((row) => row.kind === kind)?.data_url ?? null;
@@ -124,7 +140,7 @@ export const saveBranding = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ branding: brandingSchema, nickname: nicknameSchema }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertEditor(supabase, userId);
     const saved = await supabase
       .from("bot_settings")
       .update({ branding: toJson(data.branding), nickname: data.nickname })
@@ -140,7 +156,7 @@ export const saveBrandImage = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertEditor(supabase, userId);
     const result = data.dataUrl
       ? await supabase
           .from("brand_images")
@@ -155,7 +171,7 @@ export const setCommandEnabled = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ name: commandNameSchema, enabled: z.boolean() }).parse(d))
   .handler(async ({ data, context }): Promise<{ disabledCommands: string[] }> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertEditor(supabase, userId);
     const command = await supabase.from("command_catalog").select("locked").eq("name", data.name).maybeSingle();
     if (command.error) throw new Error("Could not change the command");
     if (command.data?.locked && !data.enabled) throw new Error("This command can't be switched off");
@@ -181,7 +197,7 @@ export const getModule = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ module: z.string().max(60) }).parse(d))
   .handler(async ({ data, context }): Promise<ModuleDetail | null> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertViewer(supabase, userId);
     // An unknown name is a missing page, not an error.
     if (!moduleNameSchema.safeParse(data.module).success) return null;
 
@@ -208,7 +224,7 @@ export const saveModule = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ module: moduleNameSchema, document: moduleDocumentSchema }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertEditor(supabase, userId);
     const known = await supabase.from("module_defaults").select("module").eq("module", data.module).maybeSingle();
     if (known.error || !known.data) throw new Error("Unknown module");
     const saved = await supabase.from("module_settings").upsert({
@@ -225,8 +241,83 @@ export const resetModule = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ module: moduleNameSchema }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { supabase, userId } = context;
-    await assertOwner(supabase, userId);
+    await assertEditor(supabase, userId);
     const removed = await supabase.from("module_settings").delete().eq("module", data.module);
     if (removed.error) throw new Error("Could not reset the settings");
     return { ok: true };
+  });
+
+/** Flips a module's main switch, starting from its saved or standard settings. */
+export const setModuleEnabled = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ module: moduleNameSchema, enabled: z.boolean() }).parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    const { supabase, userId } = context;
+    await assertEditor(supabase, userId);
+    const [defaults, saved] = await Promise.all([
+      supabase.from("module_defaults").select("document").eq("module", data.module).maybeSingle(),
+      supabase.from("module_settings").select("document").eq("module", data.module).maybeSingle(),
+    ]);
+    if (defaults.error || saved.error || !defaults.data) throw new Error("Unknown module");
+    const document = readStored(moduleDocumentSchema, saved.data?.document ?? defaults.data.document, {});
+    const path = moduleSwitchPath(data.module, document);
+    if (!path || typeof getAt(document, path) !== "boolean") throw new Error("This module has no single switch");
+    const result = await supabase.from("module_settings").upsert({
+      module: data.module,
+      document: toJson(setAt(document, path, data.enabled)),
+      updated_at: new Date().toISOString(),
+    });
+    if (result.error) throw new Error("Could not change the module");
+    return { ok: true };
+  });
+
+/** Every setting name of every module, for the search box. */
+export const getSearchIndex = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<SearchEntry[]> => {
+    const { supabase, userId } = context;
+    await assertViewer(supabase, userId);
+    const defaults = await supabase.from("module_defaults").select("module, label, document").order("label");
+    if (defaults.error) throw new Error("Could not load the settings");
+    return defaults.data.flatMap((row) =>
+      searchEntries(row.module, row.label || row.module, readStored(moduleDocumentSchema, row.document, {})),
+    );
+  });
+
+/** Everything customized so far, as one file. */
+export const exportSettings = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<SettingsFile> => {
+    const { supabase, userId } = context;
+    await assertViewer(supabase, userId);
+    const saved = await supabase.from("module_settings").select("module, document").order("module");
+    if (saved.error) throw new Error("Could not export the settings");
+    const modules: SettingsFile["modules"] = {};
+    for (const row of saved.data) {
+      const document = readStored(moduleDocumentSchema.nullable(), row.document, null);
+      if (document) modules[row.module] = document;
+    }
+    return { kind: "bot-dashboard-settings", version: 1, exportedAt: new Date().toISOString(), modules };
+  });
+
+/** Replaces the saved settings of every module in the file. Modules the bot doesn't have are skipped. */
+export const importSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => settingsFileSchema.parse(d))
+  .handler(async ({ data, context }): Promise<{ imported: string[]; skipped: string[] }> => {
+    const { supabase, userId } = context;
+    await assertEditor(supabase, userId);
+    const known = await supabase.from("module_defaults").select("module");
+    if (known.error) throw new Error("Could not import the settings");
+    const names = new Set(known.data.map((row) => row.module));
+    const imported = Object.keys(data.modules).filter((name) => names.has(name));
+    const skipped = Object.keys(data.modules).filter((name) => !names.has(name));
+    if (imported.length > 0) {
+      const now = new Date().toISOString();
+      const result = await supabase.from("module_settings").upsert(
+        imported.map((name) => ({ module: name, document: toJson(data.modules[name]), updated_at: now })),
+      );
+      if (result.error) throw new Error("Could not import the settings");
+    }
+    return { imported, skipped };
   });

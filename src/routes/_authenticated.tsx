@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import {
   Activity,
+  BarChart3,
   Bot,
   Gavel,
   Gift,
@@ -21,6 +22,7 @@ import {
   TerminalSquare,
   Ticket,
   Trophy,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -51,6 +53,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
+import { ACCESS_LABELS } from "@/lib/access";
 import { customizationQuery, dashboardQuery, useDashboard } from "@/lib/dashboard-queries";
 
 type NavPath =
@@ -58,6 +61,8 @@ type NavPath =
   | "/commands"
   | "/leaderboard"
   | "/activity"
+  | "/analytics"
+  | "/team"
   | "/cases"
   | "/tickets"
   | "/giveaways"
@@ -66,7 +71,10 @@ type NavPath =
   | "/settings"
   | "/connect";
 
-const navGroups: { label: string | null; items: { to: NavPath; title: string; icon: LucideIcon }[] }[] = [
+const navGroups: {
+  label: string | null;
+  items: { to: NavPath; title: string; icon: LucideIcon; ownerOnly?: boolean }[];
+}[] = [
   {
     label: null,
     items: [
@@ -74,6 +82,7 @@ const navGroups: { label: string | null; items: { to: NavPath; title: string; ic
       { to: "/commands", title: "Commands", icon: TerminalSquare },
       { to: "/leaderboard", title: "Leaderboard", icon: Trophy },
       { to: "/activity", title: "Activity", icon: Activity },
+      { to: "/analytics", title: "Analytics", icon: BarChart3 },
     ],
   },
   {
@@ -92,7 +101,13 @@ const navGroups: { label: string | null; items: { to: NavPath; title: string; ic
       { to: "/suggestions", title: "Suggestions", icon: Lightbulb },
     ],
   },
-  { label: "Setup", items: [{ to: "/connect", title: "Connect bot", icon: PlugZap }] },
+  {
+    label: "Setup",
+    items: [
+      { to: "/team", title: "Team access", icon: UsersRound, ownerOnly: true },
+      { to: "/connect", title: "Connect bot", icon: PlugZap, ownerOnly: true },
+    ],
+  },
 ];
 
 export const Route = createFileRoute("/_authenticated")({
@@ -109,8 +124,8 @@ export const Route = createFileRoute("/_authenticated")({
   },
   loader: async ({ context, deps }) => {
     const dashboard = await context.queryClient.ensureQueryData(dashboardQuery(deps.server));
-    // Only the owner may read the bot's settings; everyone else gets the "No access" screen.
-    if (dashboard.isOwner) await context.queryClient.ensureQueryData(customizationQuery);
+    // People without access get the "No access" screen and never load the bot's settings.
+    if (dashboard.access) await context.queryClient.ensureQueryData(customizationQuery);
     return dashboard;
   },
   component: DashboardLayout,
@@ -149,10 +164,14 @@ async function signOut() {
 function NavLinks() {
   const { server } = Route.useSearch();
   const { setOpenMobile } = useSidebar();
+  const { isOwner } = useDashboard();
   const search = server ? { server } : {};
+  const groups = navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => isOwner || !item.ownerOnly) }))
+    .filter((group) => group.items.length > 0);
   return (
     <>
-      {navGroups.map((group) => (
+      {groups.map((group) => (
         <SidebarGroup key={group.label ?? "main"}>
           {group.label ? (
             <SidebarGroupLabel className="text-[11px] uppercase tracking-widest text-muted-foreground">
@@ -196,7 +215,7 @@ function DashboardLayout() {
     return () => data.subscription.unsubscribe();
   }, [router]);
 
-  if (!dashboard.isOwner) {
+  if (!dashboard.access) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-4">
         <div className="max-w-sm text-center">
@@ -205,8 +224,9 @@ function DashboardLayout() {
           </span>
           <h1 className="mt-5 text-xl font-semibold">No access</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {dashboard.email ? `${dashboard.email} isn't` : "This account isn't"} the owner of this
-            dashboard. Sign in with the owner's account to continue.
+            {dashboard.email ? `${dashboard.email} hasn't` : "This account hasn't"} been given access
+            to this dashboard. Ask its owner to invite this email address, or sign in with another
+            account.
           </p>
           <Button variant="outline" className="mt-6" onClick={() => void signOut()}>
             <LogOut />
@@ -266,7 +286,7 @@ function DashboardLayout() {
               <p className="truncate text-sm font-medium text-foreground">
                 {dashboard.email ?? "Signed in"}
               </p>
-              <p className="text-xs text-muted-foreground">Owner</p>
+              <p className="text-xs text-muted-foreground">{ACCESS_LABELS[dashboard.access]}</p>
             </div>
             <Button
               variant="ghost"

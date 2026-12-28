@@ -38,5 +38,7 @@ use the editor.
 - The add-on is tested against the user's bot source, not copied from the vendor's own dashboard add-on. Why: that add-on is separately licensed.
 - The add-on and the dashboard share payload contracts in `src/lib/sync-schema.ts` and `src/lib/settings-schema.ts`; change both sides together. Why: the route rejects payloads that don't match.
 - The sync route authenticates with a connection key stored only as a SHA-256 hash in `bot_connections`. Why: a leaked database row must not expose a usable key.
-- Dashboard pages live under `src/routes/_authenticated/` (client-rendered, session in the browser) and read through `useDashboard()`; access is owner-only via `user_roles`/`has_role`, checked again in every server function.
+- Dashboard pages live under `src/routes/_authenticated/` (client-rendered, session in the browser) and read through `useDashboard()`. Access has three levels in `user_roles` (owner, editor, viewer; helpers in `src/lib/access.ts`, database functions `can_view`/`can_edit`): every server function calls `requireAccess` and the database policies enforce the same split. Why: the page hiding a button is not protection.
+- Invited people are stored by email in `team_invites` and get their role through database functions (`grant_team_access`, `claim_team_access`), never by writing `user_roles` from app code. Why: only those functions can match an email to an account safely.
+- Per-server statistics, channels and roles arrive in the sync payload and live on `server_snapshots`; counts over `command_events` are done in the database (`command_usage`). Why: the event table grows without limit.
 - Dark-only theme: colour tokens are defined once for `:root, .dark` in `src/styles.css`.

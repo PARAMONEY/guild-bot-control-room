@@ -23,7 +23,7 @@ import { saveBrandImage, saveBranding } from "@/lib/customize.functions";
 import {
   brandImagesQuery,
   customizationQuery,
-  useBotConnected,
+  useBotConnected, useCanEdit,
   useDashboard,
 } from "@/lib/dashboard-queries";
 import { resizeImage } from "@/lib/image-resize";
@@ -89,6 +89,7 @@ function BrandingPage() {
   const images = useQuery(brandImagesQuery).data;
   const queryClient = useQueryClient();
   const connected = useBotConnected();
+  const canEdit = useCanEdit();
   const bot = snapshot?.bot ?? null;
 
   const [draft, setDraft] = useState<{ branding: Branding; nickname: string } | null>(null);
@@ -167,6 +168,7 @@ function BrandingPage() {
         </div>
       ) : null}
 
+      <fieldset disabled={!canEdit} className="min-w-0">
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Identity" hint="How your bot appears everywhere on Discord. Discord allows about two name changes per hour.">
           <div className="overflow-hidden rounded-xl border border-border">
@@ -310,7 +312,9 @@ function BrandingPage() {
           </Card>
         </div>
       </div>
+      </fieldset>
 
+      {canEdit ? (
       <div className="sticky bottom-0 -mx-4 mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
         {dirty ? (
           <Button variant="ghost" disabled={saveMutation.isPending} onClick={() => setDraft(null)}>
@@ -322,6 +326,7 @@ function BrandingPage() {
           Save branding
         </Button>
       </div>
+      ) : null}
     </>
   );
 }

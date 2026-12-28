@@ -5,7 +5,7 @@ import { CheckCircle2, Copy, Download, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { PageHeader, Panel, Pill, formatAgo } from "@/components/dashboard/ui";
+import { OwnerOnly, PageHeader, Panel, Pill, formatAgo } from "@/components/dashboard/ui";
 import { Button } from "@/components/ui/button";
 import { useDashboard } from "@/lib/dashboard-queries";
 import { createConnectionKey } from "@/lib/dashboard.functions";
@@ -40,7 +40,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
 }
 
 function ConnectPage() {
-  const { connection } = useDashboard();
+  const { connection, isOwner } = useDashboard();
   const queryClient = useQueryClient();
   const createKey = useServerFn(createConnectionKey);
   const [token, setToken] = useState<string | null>(null);
@@ -64,6 +64,8 @@ function ConnectPage() {
       toast.error("Couldn't copy. Select the text and copy it by hand.");
     }
   }
+
+  if (!isOwner) return <OwnerOnly />;
 
   return (
     <>

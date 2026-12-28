@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
+import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedBrandingRouteImport } from './routes/_authenticated/branding'
 import { Route as AuthenticatedCasesRouteImport } from './routes/_authenticated/cases'
 import { Route as AuthenticatedCommandsRouteImport } from './routes/_authenticated/commands'
@@ -21,6 +22,7 @@ import { Route as AuthenticatedGiveawaysRouteImport } from './routes/_authentica
 import { Route as AuthenticatedLeaderboardRouteImport } from './routes/_authenticated/leaderboard'
 import { Route as AuthenticatedOverviewRouteImport } from './routes/_authenticated/overview'
 import { Route as AuthenticatedSuggestionsRouteImport } from './routes/_authenticated/suggestions'
+import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedTicketsRouteImport } from './routes/_authenticated/tickets'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings.index'
 import { Route as AuthenticatedSettingsModuleRouteImport } from './routes/_authenticated/settings.$module'
@@ -45,6 +47,11 @@ const AuthRoute = AuthRouteImport.update({
 const AuthenticatedActivityRoute = AuthenticatedActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedAnalyticsRoute = AuthenticatedAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedBrandingRoute = AuthenticatedBrandingRouteImport.update({
@@ -89,6 +96,11 @@ const AuthenticatedSuggestionsRoute =
     path: '/suggestions',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
+  id: '/team',
+  path: '/team',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedTicketsRoute = AuthenticatedTicketsRouteImport.update({
   id: '/tickets',
   path: '/tickets',
@@ -126,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/activity': typeof AuthenticatedActivityRoute
+  '/analytics': typeof AuthenticatedAnalyticsRoute
   '/branding': typeof AuthenticatedBrandingRoute
   '/cases': typeof AuthenticatedCasesRoute
   '/commands': typeof AuthenticatedCommandsRoute
@@ -134,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/overview': typeof AuthenticatedOverviewRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
+  '/team': typeof AuthenticatedTeamRoute
   '/tickets': typeof AuthenticatedTicketsRoute
   '/settings/$module': typeof AuthenticatedSettingsModuleRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -145,6 +159,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/activity': typeof AuthenticatedActivityRoute
+  '/analytics': typeof AuthenticatedAnalyticsRoute
   '/branding': typeof AuthenticatedBrandingRoute
   '/cases': typeof AuthenticatedCasesRoute
   '/commands': typeof AuthenticatedCommandsRoute
@@ -153,6 +168,7 @@ export interface FileRoutesByTo {
   '/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/overview': typeof AuthenticatedOverviewRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
+  '/team': typeof AuthenticatedTeamRoute
   '/tickets': typeof AuthenticatedTicketsRoute
   '/settings/$module': typeof AuthenticatedSettingsModuleRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
@@ -166,6 +182,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
+  '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
   '/_authenticated/branding': typeof AuthenticatedBrandingRoute
   '/_authenticated/cases': typeof AuthenticatedCasesRoute
   '/_authenticated/commands': typeof AuthenticatedCommandsRoute
@@ -174,6 +191,7 @@ export interface FileRoutesById {
   '/_authenticated/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/_authenticated/overview': typeof AuthenticatedOverviewRoute
   '/_authenticated/suggestions': typeof AuthenticatedSuggestionsRoute
+  '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/tickets': typeof AuthenticatedTicketsRoute
   '/_authenticated/settings/$module': typeof AuthenticatedSettingsModuleRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -187,6 +205,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/activity'
+    | '/analytics'
     | '/branding'
     | '/cases'
     | '/commands'
@@ -195,6 +214,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/suggestions'
+    | '/team'
     | '/tickets'
     | '/settings/$module'
     | '/settings/'
@@ -206,6 +226,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/activity'
+    | '/analytics'
     | '/branding'
     | '/cases'
     | '/commands'
@@ -214,6 +235,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/overview'
     | '/suggestions'
+    | '/team'
     | '/tickets'
     | '/settings/$module'
     | '/settings'
@@ -226,6 +248,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/activity'
+    | '/_authenticated/analytics'
     | '/_authenticated/branding'
     | '/_authenticated/cases'
     | '/_authenticated/commands'
@@ -234,6 +257,7 @@ export interface FileRouteTypes {
     | '/_authenticated/leaderboard'
     | '/_authenticated/overview'
     | '/_authenticated/suggestions'
+    | '/_authenticated/team'
     | '/_authenticated/tickets'
     | '/_authenticated/settings/$module'
     | '/_authenticated/settings/'
@@ -279,6 +303,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof AuthenticatedActivityRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/analytics': {
+      id: '/_authenticated/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AuthenticatedAnalyticsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/branding': {
@@ -337,6 +368,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSuggestionsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/team': {
+      id: '/_authenticated/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof AuthenticatedTeamRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/tickets': {
       id: '/_authenticated/tickets'
       path: '/tickets'
@@ -384,6 +422,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
+  AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
   AuthenticatedBrandingRoute: typeof AuthenticatedBrandingRoute
   AuthenticatedCasesRoute: typeof AuthenticatedCasesRoute
   AuthenticatedCommandsRoute: typeof AuthenticatedCommandsRoute
@@ -392,6 +431,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedLeaderboardRoute: typeof AuthenticatedLeaderboardRoute
   AuthenticatedOverviewRoute: typeof AuthenticatedOverviewRoute
   AuthenticatedSuggestionsRoute: typeof AuthenticatedSuggestionsRoute
+  AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedTicketsRoute: typeof AuthenticatedTicketsRoute
   AuthenticatedSettingsModuleRoute: typeof AuthenticatedSettingsModuleRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
@@ -399,6 +439,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
+  AuthenticatedAnalyticsRoute: AuthenticatedAnalyticsRoute,
   AuthenticatedBrandingRoute: AuthenticatedBrandingRoute,
   AuthenticatedCasesRoute: AuthenticatedCasesRoute,
   AuthenticatedCommandsRoute: AuthenticatedCommandsRoute,
@@ -407,6 +448,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedLeaderboardRoute: AuthenticatedLeaderboardRoute,
   AuthenticatedOverviewRoute: AuthenticatedOverviewRoute,
   AuthenticatedSuggestionsRoute: AuthenticatedSuggestionsRoute,
+  AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedTicketsRoute: AuthenticatedTicketsRoute,
   AuthenticatedSettingsModuleRoute: AuthenticatedSettingsModuleRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,

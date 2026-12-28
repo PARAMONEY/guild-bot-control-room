@@ -15,6 +15,20 @@
       "when": 1798428204813,
       "tag": "0001_bot_customization",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798429194976,
+      "tag": "0002_team_roles_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798429224331,
+      "tag": "0003_team_access_and_analytics",
+      "breakpoints": true
     }
   ]
 }

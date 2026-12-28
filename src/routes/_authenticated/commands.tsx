@@ -8,7 +8,7 @@ import { ConnectPrompt, EmptyState, PageHeader, Panel } from "@/components/dashb
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { setCommandEnabled } from "@/lib/customize.functions";
-import { customizationQuery, useDashboard } from "@/lib/dashboard-queries";
+import { customizationQuery, useCanEdit, useDashboard } from "@/lib/dashboard-queries";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/commands")({
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/commands")({
 
 function CommandsPage() {
   const { snapshot } = useDashboard();
+  const canEdit = useCanEdit();
   const customization = useSuspenseQuery(customizationQuery).data;
   const queryClient = useQueryClient();
   const { q } = Route.useSearch();
@@ -107,7 +108,7 @@ function CommandsPage() {
                     <Switch
                       aria-label={`Enable /${c.name}`}
                       checked={enabled}
-                      disabled={mutation.isPending}
+                      disabled={mutation.isPending || !canEdit}
                       onCheckedChange={(next) => mutation.mutate({ name: c.name, enabled: next })}
                     />
                   )}

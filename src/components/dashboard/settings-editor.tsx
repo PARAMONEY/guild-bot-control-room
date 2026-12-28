@@ -6,19 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { JsonObject, JsonValue } from "@/lib/settings-schema";
+import { humanize, pickerKind } from "@/lib/settings-tools";
 import { cn } from "@/lib/utils";
 
-/** "TicketPanelSettings" -> "Ticket Panel Settings", "ChannelID" -> "Channel ID". */
-export function humanize(key: string): string {
-  return key
-    .replace(/IDs(?![a-z])/g, "Ids")
-    .replace(/[_-]+/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .replace(/\bIds\b/g, "IDs")
-    .replace(/^./, (c) => c.toUpperCase())
-    .trim();
-}
+import { IdPicker, isDiscordId, isUnsetId, useDirectory } from "./id-picker";
+import { MessagePreview, isMessageDesign } from "./message-preview";
 
 const isObject = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -40,8 +32,24 @@ function Row({ label, children, stacked }: { label: string; children: ReactNode;
   );
 }
 
+/** Offers the server's channels or roles for a setting that holds their IDs. */
+function usePicker(label: string, values: string[]): "channel" | "role" | null {
+  const directory = useDirectory();
+  const kind = pickerKind(label);
+  if (!kind || (kind === "role" ? directory.roles : directory.channels).length === 0) return null;
+  return values.every((value) => isDiscordId(value) || isUnsetId(value)) ? kind : null;
+}
+
 function TextField({ label, value, onChange }: { label: string; value: string | null; onChange: Change }) {
   const text = value ?? "";
+  const picker = usePicker(label, [text]);
+  if (picker) {
+    return (
+      <Row label={label} stacked>
+        <IdPicker label={label} kind={picker} values={[text]} multiple={false} onChange={(next) => onChange(next[0] ?? "")} />
+      </Row>
+    );
+  }
   const long = text.includes("\n") || text.length > 60;
   const isColor = /^#[0-9a-fA-F]{6}$/.test(text);
   return (
@@ -79,6 +87,8 @@ function TextField({ label, value, onChange }: { label: string; value: string | 
 
 function ListField({ label, value, onChange }: { label: string; value: JsonValue[]; onChange: Change }) {
   const [draft, setDraft] = useState("");
+  const strings = value.every((item) => typeof item === "string");
+  const picker = usePicker(label, strings ? value.map(String) : ["?"]);
   const numeric = value.length > 0 && value.every((item) => typeof item === "number");
   // The bot's files use [""] to mean "empty list"; hide that placeholder.
   const items = value.filter((item) => item !== "" && item !== null);
@@ -88,6 +98,13 @@ function ListField({ label, value, onChange }: { label: string; value: JsonValue
     onChange([...items, numeric && !Number.isNaN(Number(text)) ? Number(text) : text]);
     setDraft("");
   };
+  if (picker) {
+    return (
+      <Row label={label} stacked>
+        <IdPicker label={label} kind={picker} values={value.map(String)} multiple onChange={onChange} />
+      </Row>
+    );
+  }
   return (
     <Row label={label} stacked>
       {items.length > 0 ? (
@@ -247,6 +264,7 @@ function ObjectListField({
 function ObjectFields({ value, template, onChange }: { value: JsonObject; template: JsonObject | undefined; onChange: Change }) {
   return (
     <div className="divide-y divide-border/60">
+      {isMessageDesign(value) ? <MessagePreview value={value} /> : null}
       {Object.entries(value).map(([key, child]) => (
         <Field
           key={key}
@@ -317,10 +335,13 @@ function Field({
 export function SettingsEditor({
   value,
   defaults,
+  openSection,
   onChange,
 }: {
   value: JsonObject;
   defaults: JsonObject;
+  /** A section to show already opened, e.g. when arriving from the search. */
+  openSection?: string | undefined;
   onChange: (next: JsonObject) => void;
 }) {
   return (
@@ -328,7 +349,7 @@ export function SettingsEditor({
       {Object.entries(value).map(([key, child]) => {
         const update: Change = (next) => onChange({ ...value, [key]: next });
         return isObject(child) ? (
-          <Section key={key} title={humanize(key)}>
+          <Section key={key} title={humanize(key)} defaultOpen={key === openSection}>
             {() => <ObjectFields value={child} template={isObject(defaults[key]) ? defaults[key] : undefined} onChange={update} />}
           </Section>
         ) : (

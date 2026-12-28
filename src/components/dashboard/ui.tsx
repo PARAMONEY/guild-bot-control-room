@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDashboard } from "@/lib/dashboard-queries";
 import { cn } from "@/lib/utils";
 
 export function PageHeader({
@@ -127,6 +128,7 @@ export function EmptyState({ icon: Icon, title, hint }: { icon: LucideIcon; titl
 
 /** A slim note on every page until the bot has sent its first update. Pages stay usable. */
 export function ConnectPrompt() {
+  const canConnect = useDashboard().isOwner;
   return (
     <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 p-3 pl-4">
       <div className="flex min-w-0 items-center gap-3">
@@ -138,9 +140,11 @@ export function ConnectPrompt() {
           </span>
         </p>
       </div>
-      <Button asChild size="sm" variant="outline" className="shrink-0">
-        <Link to="/connect">Connect</Link>
-      </Button>
+      {canConnect ? (
+        <Button asChild size="sm" variant="outline" className="shrink-0">
+          <Link to="/connect">Connect</Link>
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -220,4 +224,13 @@ export function formatDuration(totalSeconds: number): string {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+/** Shown on owner-only pages when an editor or viewer opens them by address. */
+export function OwnerOnly() {
+  return (
+    <Panel>
+      <EmptyState icon={PlugZap} title="Only the owner can open this page" hint="Ask the dashboard owner if something here needs changing." />
+    </Panel>
+  );
 }
