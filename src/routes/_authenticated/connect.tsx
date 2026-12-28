@@ -69,7 +69,7 @@ function ConnectPage() {
     <>
       <PageHeader
         title="Connect bot"
-        description="A small add-on sends your bot's information here about once a minute."
+        description="A small add-on links your bot to this dashboard: it shows the bot's activity here and applies what you change."
         action={
           connection?.lastSyncAt ? (
             <Pill tone="success">
@@ -120,7 +120,10 @@ function ConnectPage() {
             </Button>
           </Step>
           <Step number={4} title="Restart your bot">
-            <p>Within a minute this dashboard fills in with your servers, commands and activity.</p>
+            <p>
+              Within a minute this dashboard fills in with your servers, commands and activity, and
+              everything you saved under Branding, Commands and Module Settings is applied.
+            </p>
           </Step>
         </ol>
       </Panel>

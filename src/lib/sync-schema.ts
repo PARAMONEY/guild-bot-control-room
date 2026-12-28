@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { moduleDefaultSchema } from "./settings-schema";
+
 // Shape of what the bot add-on sends, and of what the dashboard reads back.
 const text = (max: number) => z.string().max(max).default("");
 const optionalText = (max: number) => z.string().max(max).nullable().default(null);
@@ -14,12 +16,16 @@ export const botSchema = z.object({
   commandCount: count,
   ping: count,
   startedAt: when,
+  /** False when another dashboard add-on already owns the bot's settings. */
+  control: z.boolean().default(true),
 });
 
 export const commandSchema = z.object({
   name: z.string().min(1).max(100),
   description: text(300),
   subcommands: z.array(z.string().max(100)).max(50).default([]),
+  /** Commands the bot never lets anyone switch off. */
+  locked: z.boolean().default(false),
 });
 
 export const leaderboardEntrySchema = z.object({
@@ -114,6 +120,8 @@ export const syncPayloadSchema = z.object({
   commands: z.array(commandSchema).max(500).default([]),
   guilds: z.array(guildPayloadSchema).max(50),
   events: z.array(eventSchema).max(500).default([]),
+  /** The bot's own module settings files, sent when they change. */
+  defaults: z.array(moduleDefaultSchema).max(60).nullable().default(null),
 });
 
 export type BotInfo = z.infer<typeof botSchema>;

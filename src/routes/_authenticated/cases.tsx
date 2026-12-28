@@ -68,20 +68,18 @@ const columns: Column<ModerationCase>[] = [
 
 function CasesPage() {
   const { snapshot } = useDashboard();
+  const rows = snapshot?.cases ?? [];
   return (
     <>
       <PageHeader title="Moderation Cases" description="The 100 most recent moderation actions." />
-      {!snapshot ? (
-        <ConnectPrompt />
-      ) : (
-        <Panel className="overflow-hidden">
-          {snapshot.cases.length === 0 ? (
+      {!snapshot ? <ConnectPrompt /> : null}
+      <Panel className="overflow-hidden">
+          {rows.length === 0 ? (
             <EmptyState icon={Gavel} title="No moderation cases" hint="Warnings, timeouts, kicks and bans will be listed here." />
           ) : (
-            <DataTable columns={columns} rows={snapshot.cases} rowKey={(c) => String(c.caseNumber)} />
+            <DataTable columns={columns} rows={rows} rowKey={(c) => String(c.caseNumber)} />
           )}
-        </Panel>
-      )}
+      </Panel>
     </>
   );
 }

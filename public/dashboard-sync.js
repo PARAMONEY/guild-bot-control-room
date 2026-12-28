@@ -3,28 +3,52 @@
 /**
  * Dashboard Sync add-on
  *
- * Sends a read-only summary of the bot (servers, commands, leaderboard, moderation
- * cases, tickets, giveaways, suggestions and command usage) to your web dashboard
- * about once a minute. It never changes anything in Discord or in the bot's database.
+ * Connects the bot to your web dashboard:
+ *  - sends a summary of the bot (servers, commands, leaderboard, moderation cases,
+ *    tickets, giveaways, suggestions, command usage) about once a minute;
+ *  - picks up what you change in the dashboard (name, avatar, banner, about text,
+ *    status, nickname, brand colour, command switches and module settings) within
+ *    about 15 seconds and applies it, then reports back whether it worked.
+ *
+ * Module settings are checked by the bot's own settings checker before they are used;
+ * settings it rejects are never applied. The bot's files on disk are not modified.
  *
  * Setup: put this file in the bot's "addons" folder and add to the bot's .env file:
  *   DASHBOARD_SYNC_URL=https://your-dashboard-address
  *   DASHBOARD_SYNC_TOKEN=the key from the dashboard's "Connect bot" page
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
 try { require('dotenv').config({ quiet: true }); } catch { /* the bot loads .env itself */ }
 
 const SYNC_EVERY_MS = 60_000;
+const SETTINGS_EVERY_MS = 15_000;
 const MAX_QUEUED_EVENTS = 500;
 const TAG = '[DashboardSync]';
-
-const queuedEvents = [];
-let lastError = '';
+const STATE_FILE = path.join(__dirname, '.dashboard-sync-state.json');
+const PRIVATE = /token|secret|password|cookie|decryption|^MongoURI$|^WebhookURL$|^SavePath$|^Workers$/i;
+const ACTIVITY_TYPES = { playing: 0, listening: 2, watching: 3, custom: 4, competing: 5 };
 
 function settings() {
   const url = String(process.env.DASHBOARD_SYNC_URL || '').trim().replace(/\/+$/, '');
   const token = String(process.env.DASHBOARD_SYNC_TOKEN || '').trim();
   return url && token ? { url, token } : null;
+}
+
+/** Loads one of the bot's own files, wherever this add-on was placed. */
+function botRequire(relative) {
+  for (const root of [path.resolve(__dirname, '..'), path.resolve(__dirname, '../..'), process.cwd()]) {
+    const file = path.join(root, relative);
+    if (!fs.existsSync(`${file}.js`) && !fs.existsSync(path.join(file, 'index.js'))) continue;
+    try { return require(file); } catch (error) {
+      console.warn(`${TAG} Could not load ${relative}: ${error.message}`);
+      return null;
+    }
+  }
+  return null;
 }
 
 function database() {
@@ -43,6 +67,24 @@ const iso = (value) => {
 };
 const clip = (value, max) => String(value ?? '').slice(0, max);
 const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const clone = (value) => structuredClone(value);
+const issuesOf = (error) => (Array.isArray(error?.issues) && error.issues.length ? error.issues : [error?.message || 'Unknown error'])
+  .slice(0, 20).map((issue) => clip(issue, 500));
+
+async function post(route, body) {
+  const config = settings();
+  const response = await fetch(`${config.url}${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Dashboard answered ${response.status} ${detail.slice(0, 200)}`);
+  }
+  return response.json();
+}
 
 async function rows(db, collection, filter, sort, limit) {
   if (!db) return [];
@@ -78,7 +120,12 @@ function commandList(client) {
       if (option.type === 1) subcommands.push(option.name);
       if (option.type === 2) for (const sub of option.options || []) subcommands.push(`${option.name} ${sub.name}`);
     }
-    list.push({ name: clip(data.name || name, 100), description: clip(data.description, 300), subcommands: subcommands.slice(0, 50) });
+    list.push({
+      name: clip(data.name || name, 100),
+      description: clip(data.description, 300),
+      subcommands: subcommands.slice(0, 50),
+      locked: entry?.alwaysEnabled === true,
+    });
   }
   return list.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 500);
 }
@@ -162,79 +209,325 @@ async function guildSummary(client, guild, db) {
   };
 }
 
-async function sync(client) {
-  const config = settings();
-  if (!config || !client?.user) return;
-
-  const db = database();
-  const commands = commandList(client);
-  const guilds = [];
-  for (const guild of [...client.guilds.cache.values()].slice(0, 50)) {
-    if (guild.available === false) continue;
-    guilds.push(await guildSummary(client, guild, db));
-  }
-
-  const events = queuedEvents.slice(0, MAX_QUEUED_EVENTS);
-  const body = {
-    bot: {
-      id: client.user.id,
-      username: clip(client.user.username, 100),
-      avatarUrl: client.user.displayAvatarURL?.({ size: 128 }) || null,
-      guildCount: client.guilds.cache.size,
-      commandCount: commands.length,
-      ping: Math.max(0, Math.round(number(client.ws?.ping))),
-      startedAt: iso(client.readyAt),
-    },
-    commands,
-    guilds,
-    events,
-  };
-
-  const response = await fetch(`${config.url}/api/public/bot/sync`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`Dashboard answered ${response.status} ${detail.slice(0, 200)}`);
-  }
-  queuedEvents.splice(0, events.length);
-}
-
-async function safeSync(client) {
-  try {
-    await sync(client);
-    if (lastError) console.log(`${TAG} Connection restored.`);
-    lastError = '';
-  } catch (error) {
-    // Report a repeating problem once instead of every minute.
-    if (error.message !== lastError) console.warn(`${TAG} Update failed: ${error.message}`);
-    lastError = error.message;
-  }
-}
-
 module.exports = {
-  name: 'DashboardSync',
-  version: '1.0.0',
-  description: 'Sends a read-only summary of the bot to the web dashboard',
-  author: 'Bot Dashboard',
+  name: 'dashboard-sync',
+  version: '2.0.0',
+  description: 'Connects the bot to the web dashboard',
 
-  run: async (client) => {
-    if (!settings()) {
-      console.warn(`${TAG} DASHBOARD_SYNC_URL and DASHBOARD_SYNC_TOKEN are not set in .env; nothing is sent.`);
-      return;
+  create(context) {
+    const client = context.client;
+    const baseConfig = context.config || {};
+
+    const loader = botRequire('utils/core/config/config-loader');
+    const guildConfig = botRequire('utils/core/config/guild-configuration');
+    const components = botRequire('utils/components');
+    const installed = botRequire('utils/core/addons/dashboard-installed');
+    let otherDashboard = false;
+    try { otherDashboard = Boolean(installed?.isDashboardInstalled?.(context.directory)); } catch { /* treat as absent */ }
+    // Only one add-on may own the bot's settings; step aside for another dashboard.
+    const canControl = Boolean(loader?.normalizeModuleDocument && !otherDashboard);
+    const configDirectory = context.configDirectory || loader?.CONFIG_DIRECTORY;
+
+    let state = { revision: null, settings: null, applied: {}, defaultsHash: null };
+    try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* first run */ }
+    const saveState = () => {
+      try { fs.writeFileSync(STATE_FILE, JSON.stringify(state)); }
+      catch (error) { console.warn(`${TAG} Could not remember the dashboard settings: ${error.message}`); }
+    };
+
+    const queuedEvents = [];
+    let pendingReports = [];
+    let compiled = new Map();
+    let disabledCommands = new Set();
+    let registry = null;
+    let lastError = '';
+    const failedNicknames = new Set();
+    const timers = [];
+
+    // ---- module settings -------------------------------------------------
+
+    const isOperatorSetting = (keys, value) => (guildConfig?.isOperatorSetting
+      ? guildConfig.isOperatorSetting(keys, value)
+      : keys.some((key) => PRIVATE.test(key)));
+
+    /** Secrets and host-only settings always come from the bot's own files. */
+    function withOperatorSettings(document, defaults, prefix = []) {
+      const result = clone(document);
+      if (!result || typeof result !== 'object' || !defaults || typeof defaults !== 'object') return result;
+      for (const [key, value] of Object.entries(defaults)) {
+        if (isOperatorSetting([...prefix, key], value)) result[key] = clone(value);
+        else if (Object.hasOwn(result, key) && result[key] && typeof result[key] === 'object') {
+          result[key] = withOperatorSettings(result[key], value, [...prefix, key]);
+        }
+      }
+      return result;
     }
-    if (global.__dashboardSyncTimer) clearInterval(global.__dashboardSyncTimer);
-    global.__dashboardSyncTimer = setInterval(() => void safeSync(client), SYNC_EVERY_MS);
-    setTimeout(() => void safeSync(client), 5_000);
-    console.log(`${TAG} Sending updates to the dashboard every minute.`);
-  },
 
-  events: {
-    'discord:interactionCreate': async ({ interaction }) => {
+    function stripOperatorSettings(document, prefix = []) {
+      if (Array.isArray(document)) return document.map((item, index) => stripOperatorSettings(item, [...prefix, String(index)]));
+      if (!document || typeof document !== 'object') return document;
+      return Object.fromEntries(Object.entries(document)
+        .filter(([key, value]) => !isOperatorSetting([...prefix, key], value))
+        .map(([key, value]) => [key, stripOperatorSettings(value, [...prefix, key])]));
+    }
+
+    function recolor(value, color) {
+      if (value === '{color}') return color;
+      if (Array.isArray(value)) return value.map((item) => recolor(item, color));
+      if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, recolor(item, color)]));
+      return value;
+    }
+
+    function loadDefaults() {
+      return loader.loadModuleDocuments({ configDirectory, tolerateModuleErrors: true });
+    }
+
+    /** Runs settings through the bot's own checker; throws when the bot would reject them. */
+    function validate(name, document) {
+      const safe = loader.loadYamlDocuments({ documents: { modules: { [name]: document } } }).modules[name];
+      const result = loader.normalizeModuleDocument(name, safe, { configDirectory });
+      components?.validateConfiguredViews?.({ modules: { [name]: result }, theme: baseConfig.theme || loader.DEFAULT_THEME });
+      return result;
+    }
+
+    function compileModules(saved) {
+      const reports = [];
+      if (!canControl) return reports;
+      const color = /^#[0-9a-fA-F]{6}$/.test(saved?.branding?.brandColor || '') ? saved.branding.brandColor : null;
+      const next = new Map();
+      let defaults;
+      try { defaults = loadDefaults(); } catch (error) {
+        console.warn(`${TAG} Could not read the bot's module files: ${error.message}`);
+        return reports;
+      }
+      for (const name of Object.keys(loader.MODULE_CONFIG_FILES)) {
+        const base = defaults[name];
+        const custom = saved?.modules?.[name];
+        if (!base || (!custom && !color)) continue;
+        const document = custom ? withOperatorSettings(custom, base) : clone(base);
+        const key = `module:${name}`;
+        try {
+          next.set(name, validate(name, color ? recolor(document, color) : document));
+          if (custom) reports.push({ key, ok: true, issues: [] });
+        } catch (error) {
+          if (!custom) continue; // colour only: the module stays on its own settings
+          try {
+            if (!color) throw error;
+            next.set(name, validate(name, document));
+            reports.push({ key, ok: true, issues: ['The brand colour could not be used in this module.'] });
+          } catch (secondError) {
+            if (compiled.has(name)) next.set(name, compiled.get(name));
+            reports.push({ key, ok: false, issues: issuesOf(secondError) });
+          }
+        }
+      }
+      compiled = next;
+      return reports;
+    }
+
+    // ---- commands --------------------------------------------------------
+
+    function enabledInFiles(name) {
+      const command = registry?.allCommands?.get(name);
+      if (command?.alwaysEnabled === true) return true;
+      return baseConfig.commands?.[command?.enablement || name] !== false;
+    }
+
+    const commandManagement = {
+      isEnabled(_guildId, name) {
+        if (!enabledInFiles(name)) return false;
+        const command = registry?.allCommands?.get(name);
+        if (command?.alwaysEnabled === true) return true;
+        return !disabledCommands.has(name) && !disabledCommands.has(command?.enablement || name);
+      },
+      disabledMessage() {
+        return baseConfig.language?.Interactions?.CommandDisabled;
+      },
+      // Commands switched off in commands.yml stay unregistered, exactly as without this add-on.
+      prepareRegistry(commandRegistry) {
+        registry = commandRegistry;
+        for (const [name] of [...commandRegistry.commands]) {
+          if (enabledInFiles(name)) continue;
+          commandRegistry.commands.delete(name);
+          const index = commandRegistry.definitions.findIndex((definition) => definition.name === name);
+          if (index >= 0 && !Object.isFrozen(commandRegistry.definitions)) commandRegistry.definitions.splice(index, 1);
+        }
+      },
+    };
+
+    // ---- branding --------------------------------------------------------
+
+    async function keepPresence(branding, issues) {
+      if (!branding || (!branding.status && !branding.activityType)) return;
+      const wanted = {};
+      if (branding.status) wanted.status = branding.status;
+      if (branding.activityType && branding.activityText) {
+        const type = ACTIVITY_TYPES[branding.activityType] ?? 0;
+        wanted.activities = [type === 4
+          ? { type, name: 'Custom Status', state: branding.activityText }
+          : { type, name: branding.activityText }];
+      }
+      const current = client.user.presence;
+      const now = current?.activities?.[0];
+      const want = wanted.activities?.[0];
+      const sameActivity = !want || (now && now.type === want.type && (want.type === 4 ? now.state === want.state : now.name === want.name));
+      const sameStatus = !wanted.status || current?.status === wanted.status
+        || (wanted.status === 'invisible' && current?.status === 'offline');
+      if (sameActivity && sameStatus) return;
+      try { await client.user.setPresence(wanted); } catch (error) { issues?.push(`Status: ${error.message}`); }
+    }
+
+    async function keepNickname(saved, issues) {
+      const wanted = saved?.nickname || null;
+      if (!wanted && !state.applied.nickname) return;
+      for (const guild of client.guilds.cache.values()) {
+        const me = guild.members?.me;
+        if (!me || (me.nickname ?? null) === wanted) continue;
+        const attempt = `${guild.id}:${wanted}`;
+        if (failedNicknames.has(attempt)) continue;
+        try { await me.setNickname(wanted, 'Dashboard branding'); } catch (error) {
+          failedNicknames.add(attempt);
+          issues?.push(`Nickname in ${clip(guild.name, 60)}: ${error.message}`);
+        }
+      }
+      if (state.applied.nickname !== wanted) { state.applied.nickname = wanted; saveState(); }
+    }
+
+    async function applyBranding(saved) {
+      const branding = saved?.branding || {};
+      const issues = [];
+
+      if (branding.username && client.user.username !== branding.username) {
+        try { await client.user.setUsername(branding.username); } catch (error) { issues.push(`Name: ${error.message}`); }
+      }
+
+      const description = branding.description ?? null;
+      if (description !== (state.applied.description ?? null) && client.application?.edit) {
+        try {
+          await client.application.edit({ description: description ?? '' });
+          state.applied.description = description;
+        } catch (error) { issues.push(`About me: ${error.message}`); }
+      }
+
+      for (const kind of ['avatar', 'banner']) {
+        const stamp = saved?.images?.[kind] ?? null;
+        const appliedKey = `${kind}Stamp`;
+        if (stamp === (state.applied[appliedKey] ?? null)) continue;
+        try {
+          const image = stamp ? (await post('/api/public/bot/image', { kind })).dataUrl : null;
+          if (kind === 'avatar') await client.user.setAvatar(image);
+          else if (typeof client.user.setBanner === 'function') await client.user.setBanner(image);
+          else throw new Error('this bot version cannot change its banner');
+          state.applied[appliedKey] = stamp;
+        } catch (error) { issues.push(`${kind === 'avatar' ? 'Avatar' : 'Banner'}: ${error.message}`); }
+      }
+
+      failedNicknames.clear();
+      await keepPresence(branding, issues);
+      await keepNickname(saved, issues);
+      saveState();
+      return { key: 'branding', ok: issues.length === 0, issues: issues.slice(0, 20).map((issue) => clip(issue, 500)) };
+    }
+
+    function useSavedSettings(saved) {
+      disabledCommands = new Set(Array.isArray(saved?.disabledCommands) ? saved.disabledCommands : []);
+      const reports = compileModules(saved);
+      if (canControl) reports.push({ key: 'commands', ok: true, issues: [] });
+      return reports;
+    }
+
+    // Settings from the last run apply immediately, before the dashboard is reachable.
+    if (state.settings) {
+      try { useSavedSettings(state.settings); } catch (error) { console.warn(`${TAG} Saved settings were skipped: ${error.message}`); }
+    }
+
+    async function pollSettings() {
+      if (!settings() || !client?.user) return;
+      const reports = pendingReports;
+      pendingReports = [];
+      let answer;
+      try { answer = await post('/api/public/bot/settings', { revision: state.revision, reports }); }
+      catch (error) { pendingReports = [...reports, ...pendingReports].slice(-60); throw error; }
+
+      if (!answer.changed) {
+        await keepPresence(state.settings?.branding);
+        await keepNickname(state.settings);
+        return;
+      }
+      state.revision = answer.revision;
+      state.settings = answer.settings;
+      saveState();
+      const results = useSavedSettings(answer.settings);
+      results.push(await applyBranding(answer.settings));
+      try { await post('/api/public/bot/settings', { revision: state.revision, reports: results }); }
+      catch { pendingReports = results; }
+    }
+
+    // ---- summary ---------------------------------------------------------
+
+    async function sync() {
+      if (!settings() || !client?.user) return;
+      const db = database();
+      const commands = commandList(client);
+      const guilds = [];
+      for (const guild of [...client.guilds.cache.values()].slice(0, 50)) {
+        if (guild.available === false) continue;
+        guilds.push(await guildSummary(client, guild, db));
+      }
+
+      let defaults = null;
+      let defaultsHash = state.defaultsHash;
+      if (canControl) {
+        try {
+          const documents = loadDefaults();
+          const list = Object.keys(loader.MODULE_CONFIG_FILES).filter((name) => documents[name]).map((name) => ({
+            module: name,
+            label: loader.MODULE_DISPLAY_NAMES?.[name] || name,
+            document: stripOperatorSettings(documents[name]),
+          }));
+          defaultsHash = crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex');
+          if (defaultsHash !== state.defaultsHash) defaults = list;
+        } catch (error) { console.warn(`${TAG} Could not read the bot's module files: ${error.message}`); }
+      }
+
+      const events = queuedEvents.slice(0, MAX_QUEUED_EVENTS);
+      await post('/api/public/bot/sync', {
+        bot: {
+          id: client.user.id,
+          username: clip(client.user.username, 100),
+          avatarUrl: client.user.displayAvatarURL?.({ size: 128 }) || null,
+          guildCount: client.guilds.cache.size,
+          commandCount: commands.length,
+          ping: Math.max(0, Math.round(number(client.ws?.ping))),
+          startedAt: iso(client.readyAt),
+          control: canControl,
+        },
+        commands,
+        guilds,
+        events,
+        defaults,
+      });
+      queuedEvents.splice(0, events.length);
+      if (defaults) { state.defaultsHash = defaultsHash; saveState(); }
+    }
+
+    const guarded = (task) => async () => {
+      try {
+        await task();
+        if (lastError) console.log(`${TAG} Connection restored.`);
+        lastError = '';
+      } catch (error) {
+        // Report a repeating problem once instead of every few seconds.
+        if (error.message !== lastError) console.warn(`${TAG} Update failed: ${error.message}`);
+        lastError = error.message;
+      }
+    };
+    const safeSync = guarded(sync);
+    const safePoll = guarded(pollSettings);
+
+    function onInteraction(interaction) {
       if (!interaction?.guildId || !interaction.isChatInputCommand?.()) return;
+      if (client.guildJoinPolicy && client.guildJoinPolicy.allows?.(interaction.guildId) === false) return;
       const parts = [interaction.commandName];
       try {
         const group = interaction.options.getSubcommandGroup(false);
@@ -252,10 +545,33 @@ module.exports = {
         occurredAt: new Date(interaction.createdTimestamp || Date.now()).toISOString(),
       });
       if (queuedEvents.length > MAX_QUEUED_EVENTS) queuedEvents.splice(0, queuedEvents.length - MAX_QUEUED_EVENTS);
-    },
-  },
+    }
 
-  // Exposed for testing.
-  _sync: sync,
-  _queue: queuedEvents,
+    return {
+      ...(canControl ? {
+        configuration: { getModuleConfig: (_guildId, name) => compiled.get(name) },
+        commandManagement,
+      } : {}),
+
+      async start() {
+        if (!settings()) {
+          console.warn(`${TAG} DASHBOARD_SYNC_URL and DASHBOARD_SYNC_TOKEN are not set in .env; the dashboard is not connected.`);
+          return;
+        }
+        if (otherDashboard) console.warn(`${TAG} Another dashboard add-on is installed; module settings and command switches stay with it.`);
+        client.on('interactionCreate', onInteraction);
+        timers.push(setInterval(safeSync, SYNC_EVERY_MS), setInterval(safePoll, SETTINGS_EVERY_MS));
+        timers.push(setTimeout(async () => { await safePoll(); await safeSync(); }, 3_000));
+        console.log(`${TAG} Connected to the dashboard.`);
+      },
+
+      async stop() {
+        for (const timer of timers.splice(0)) { clearInterval(timer); clearTimeout(timer); }
+        client.off?.('interactionCreate', onInteraction);
+      },
+
+      // Exposed for testing.
+      _internals: { sync, pollSettings, onInteraction, queuedEvents, get compiled() { return compiled; } },
+    };
+  },
 };

@@ -2,9 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import type { Json } from "@/integrations/supabase/types";
 import { syncPayloadSchema } from "@/lib/sync-schema";
-import { hashToken } from "@/lib/token";
+import { authenticateBot } from "@/lib/bot-auth.server";
 
-const MAX_BODY_BYTES = 3_000_000;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as NonNullable<Json>;
 
 // Called by the bot add-on. The caller proves itself with the connection key.
@@ -12,34 +11,9 @@ export const Route = createFileRoute("/api/public/bot/sync")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const header = request.headers.get("authorization") ?? "";
-        const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-        if (!token.startsWith("dsk_") || token.length > 200) {
-          return Response.json({ error: "Missing or invalid connection key" }, { status: 401 });
-        }
-
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const tokenHash = await hashToken(token);
-        const connection = await supabaseAdmin
-          .from("bot_connections")
-          .select("id")
-          .eq("token_hash", tokenHash)
-          .maybeSingle();
-        if (connection.error) return Response.json({ error: "Server error" }, { status: 500 });
-        if (!connection.data) {
-          return Response.json({ error: "Unknown connection key" }, { status: 401 });
-        }
-
-        const body = await request.text();
-        if (body.length > MAX_BODY_BYTES) {
-          return Response.json({ error: "Payload too large" }, { status: 413 });
-        }
-        let raw: unknown;
-        try {
-          raw = JSON.parse(body);
-        } catch {
-          return Response.json({ error: "Body must be JSON" }, { status: 400 });
-        }
+        const auth = await authenticateBot(request);
+        if ("error" in auth) return auth.error;
+        const { supabaseAdmin, connectionId, body: raw } = auth;
         const parsed = syncPayloadSchema.safeParse(raw);
         if (!parsed.success) {
           return Response.json({ error: "Unexpected payload shape" }, { status: 400 });
@@ -87,10 +61,37 @@ export const Route = createFileRoute("/api/public/bot/sync")({
           if (events.error) return Response.json({ error: "Could not save" }, { status: 500 });
         }
 
+        // The live bot is the source of truth for its commands and standard settings.
+        if (payload.commands.length > 0) {
+          const names = payload.commands.map((c) => c.name);
+          const catalog = await supabaseAdmin.from("command_catalog").upsert(
+            payload.commands.map((c) => ({
+              name: c.name,
+              description: c.description,
+              subcommands: json(c.subcommands),
+              locked: c.locked,
+            })),
+          );
+          if (catalog.error) return Response.json({ error: "Could not save" }, { status: 500 });
+          const quoted = names.map((n) => `"${n.replace(/["\\]/g, "")}"`).join(",");
+          await supabaseAdmin.from("command_catalog").delete().not("name", "in", `(${quoted})`);
+        }
+        if (payload.defaults && payload.defaults.length > 0) {
+          const defaults = await supabaseAdmin.from("module_defaults").upsert(
+            payload.defaults.map((d) => ({
+              module: d.module,
+              label: d.label,
+              document: json(d.document),
+              updated_at: now,
+            })),
+          );
+          if (defaults.error) return Response.json({ error: "Could not save" }, { status: 500 });
+        }
+
         await supabaseAdmin
           .from("bot_connections")
           .update({ last_sync_at: now })
-          .eq("id", connection.data.id);
+          .eq("id", connectionId);
 
         return Response.json({ ok: true, servers: payload.guilds.length });
       },

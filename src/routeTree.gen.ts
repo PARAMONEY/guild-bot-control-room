@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
+import { Route as AuthenticatedBrandingRouteImport } from './routes/_authenticated/branding'
 import { Route as AuthenticatedCasesRouteImport } from './routes/_authenticated/cases'
 import { Route as AuthenticatedCommandsRouteImport } from './routes/_authenticated/commands'
 import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticated/connect'
@@ -21,6 +22,10 @@ import { Route as AuthenticatedLeaderboardRouteImport } from './routes/_authenti
 import { Route as AuthenticatedOverviewRouteImport } from './routes/_authenticated/overview'
 import { Route as AuthenticatedSuggestionsRouteImport } from './routes/_authenticated/suggestions'
 import { Route as AuthenticatedTicketsRouteImport } from './routes/_authenticated/tickets'
+import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings.index'
+import { Route as AuthenticatedSettingsModuleRouteImport } from './routes/_authenticated/settings.$module'
+import { Route as ApiPublicBotImageRouteImport } from './routes/api/public/bot/image'
+import { Route as ApiPublicBotSettingsRouteImport } from './routes/api/public/bot/settings'
 import { Route as ApiPublicBotSyncRouteImport } from './routes/api/public/bot/sync'
 
 const IndexRoute = IndexRouteImport.update({
@@ -40,6 +45,11 @@ const AuthRoute = AuthRouteImport.update({
 const AuthenticatedActivityRoute = AuthenticatedActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedBrandingRoute = AuthenticatedBrandingRouteImport.update({
+  id: '/branding',
+  path: '/branding',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedCasesRoute = AuthenticatedCasesRouteImport.update({
@@ -84,6 +94,28 @@ const AuthenticatedTicketsRoute = AuthenticatedTicketsRouteImport.update({
   path: '/tickets',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSettingsIndexRoute =
+  AuthenticatedSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedSettingsModuleRoute =
+  AuthenticatedSettingsModuleRouteImport.update({
+    id: '/settings/$module',
+    path: '/settings/$module',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const ApiPublicBotImageRoute = ApiPublicBotImageRouteImport.update({
+  id: '/api/public/bot/image',
+  path: '/api/public/bot/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicBotSettingsRoute = ApiPublicBotSettingsRouteImport.update({
+  id: '/api/public/bot/settings',
+  path: '/api/public/bot/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicBotSyncRoute = ApiPublicBotSyncRouteImport.update({
   id: '/api/public/bot/sync',
   path: '/api/public/bot/sync',
@@ -94,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/activity': typeof AuthenticatedActivityRoute
+  '/branding': typeof AuthenticatedBrandingRoute
   '/cases': typeof AuthenticatedCasesRoute
   '/commands': typeof AuthenticatedCommandsRoute
   '/connect': typeof AuthenticatedConnectRoute
@@ -102,12 +135,17 @@ export interface FileRoutesByFullPath {
   '/overview': typeof AuthenticatedOverviewRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
   '/tickets': typeof AuthenticatedTicketsRoute
+  '/settings/$module': typeof AuthenticatedSettingsModuleRoute
+  '/settings/': typeof AuthenticatedSettingsIndexRoute
+  '/api/public/bot/image': typeof ApiPublicBotImageRoute
+  '/api/public/bot/settings': typeof ApiPublicBotSettingsRoute
   '/api/public/bot/sync': typeof ApiPublicBotSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/activity': typeof AuthenticatedActivityRoute
+  '/branding': typeof AuthenticatedBrandingRoute
   '/cases': typeof AuthenticatedCasesRoute
   '/commands': typeof AuthenticatedCommandsRoute
   '/connect': typeof AuthenticatedConnectRoute
@@ -116,6 +154,10 @@ export interface FileRoutesByTo {
   '/overview': typeof AuthenticatedOverviewRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
   '/tickets': typeof AuthenticatedTicketsRoute
+  '/settings/$module': typeof AuthenticatedSettingsModuleRoute
+  '/settings': typeof AuthenticatedSettingsIndexRoute
+  '/api/public/bot/image': typeof ApiPublicBotImageRoute
+  '/api/public/bot/settings': typeof ApiPublicBotSettingsRoute
   '/api/public/bot/sync': typeof ApiPublicBotSyncRoute
 }
 export interface FileRoutesById {
@@ -124,6 +166,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
+  '/_authenticated/branding': typeof AuthenticatedBrandingRoute
   '/_authenticated/cases': typeof AuthenticatedCasesRoute
   '/_authenticated/commands': typeof AuthenticatedCommandsRoute
   '/_authenticated/connect': typeof AuthenticatedConnectRoute
@@ -132,6 +175,10 @@ export interface FileRoutesById {
   '/_authenticated/overview': typeof AuthenticatedOverviewRoute
   '/_authenticated/suggestions': typeof AuthenticatedSuggestionsRoute
   '/_authenticated/tickets': typeof AuthenticatedTicketsRoute
+  '/_authenticated/settings/$module': typeof AuthenticatedSettingsModuleRoute
+  '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
+  '/api/public/bot/image': typeof ApiPublicBotImageRoute
+  '/api/public/bot/settings': typeof ApiPublicBotSettingsRoute
   '/api/public/bot/sync': typeof ApiPublicBotSyncRoute
 }
 export interface FileRouteTypes {
@@ -140,6 +187,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/activity'
+    | '/branding'
     | '/cases'
     | '/commands'
     | '/connect'
@@ -148,12 +196,17 @@ export interface FileRouteTypes {
     | '/overview'
     | '/suggestions'
     | '/tickets'
+    | '/settings/$module'
+    | '/settings/'
+    | '/api/public/bot/image'
+    | '/api/public/bot/settings'
     | '/api/public/bot/sync'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/activity'
+    | '/branding'
     | '/cases'
     | '/commands'
     | '/connect'
@@ -162,6 +215,10 @@ export interface FileRouteTypes {
     | '/overview'
     | '/suggestions'
     | '/tickets'
+    | '/settings/$module'
+    | '/settings'
+    | '/api/public/bot/image'
+    | '/api/public/bot/settings'
     | '/api/public/bot/sync'
   id:
     | '__root__'
@@ -169,6 +226,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/activity'
+    | '/_authenticated/branding'
     | '/_authenticated/cases'
     | '/_authenticated/commands'
     | '/_authenticated/connect'
@@ -177,6 +235,10 @@ export interface FileRouteTypes {
     | '/_authenticated/overview'
     | '/_authenticated/suggestions'
     | '/_authenticated/tickets'
+    | '/_authenticated/settings/$module'
+    | '/_authenticated/settings/'
+    | '/api/public/bot/image'
+    | '/api/public/bot/settings'
     | '/api/public/bot/sync'
   fileRoutesById: FileRoutesById
 }
@@ -184,6 +246,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicBotImageRoute: typeof ApiPublicBotImageRoute
+  ApiPublicBotSettingsRoute: typeof ApiPublicBotSettingsRoute
   ApiPublicBotSyncRoute: typeof ApiPublicBotSyncRoute
 }
 
@@ -215,6 +279,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/activity'
       preLoaderRoute: typeof AuthenticatedActivityRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/branding': {
+      id: '/_authenticated/branding'
+      path: '/branding'
+      fullPath: '/branding'
+      preLoaderRoute: typeof AuthenticatedBrandingRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/cases': {
@@ -273,6 +344,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTicketsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/settings/': {
+      id: '/_authenticated/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/settings/$module': {
+      id: '/_authenticated/settings/$module'
+      path: '/settings/$module'
+      fullPath: '/settings/$module'
+      preLoaderRoute: typeof AuthenticatedSettingsModuleRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/api/public/bot/image': {
+      id: '/api/public/bot/image'
+      path: '/api/public/bot/image'
+      fullPath: '/api/public/bot/image'
+      preLoaderRoute: typeof ApiPublicBotImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/bot/settings': {
+      id: '/api/public/bot/settings'
+      path: '/api/public/bot/settings'
+      fullPath: '/api/public/bot/settings'
+      preLoaderRoute: typeof ApiPublicBotSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/bot/sync': {
       id: '/api/public/bot/sync'
       path: '/api/public/bot/sync'
@@ -285,6 +384,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
+  AuthenticatedBrandingRoute: typeof AuthenticatedBrandingRoute
   AuthenticatedCasesRoute: typeof AuthenticatedCasesRoute
   AuthenticatedCommandsRoute: typeof AuthenticatedCommandsRoute
   AuthenticatedConnectRoute: typeof AuthenticatedConnectRoute
@@ -293,10 +393,13 @@ interface AuthenticatedRouteChildren {
   AuthenticatedOverviewRoute: typeof AuthenticatedOverviewRoute
   AuthenticatedSuggestionsRoute: typeof AuthenticatedSuggestionsRoute
   AuthenticatedTicketsRoute: typeof AuthenticatedTicketsRoute
+  AuthenticatedSettingsModuleRoute: typeof AuthenticatedSettingsModuleRoute
+  AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
+  AuthenticatedBrandingRoute: AuthenticatedBrandingRoute,
   AuthenticatedCasesRoute: AuthenticatedCasesRoute,
   AuthenticatedCommandsRoute: AuthenticatedCommandsRoute,
   AuthenticatedConnectRoute: AuthenticatedConnectRoute,
@@ -305,6 +408,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedOverviewRoute: AuthenticatedOverviewRoute,
   AuthenticatedSuggestionsRoute: AuthenticatedSuggestionsRoute,
   AuthenticatedTicketsRoute: AuthenticatedTicketsRoute,
+  AuthenticatedSettingsModuleRoute: AuthenticatedSettingsModuleRoute,
+  AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
@@ -315,6 +420,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicBotImageRoute: ApiPublicBotImageRoute,
+  ApiPublicBotSettingsRoute: ApiPublicBotSettingsRoute,
   ApiPublicBotSyncRoute: ApiPublicBotSyncRoute,
 }
 export const routeTree = rootRouteImport

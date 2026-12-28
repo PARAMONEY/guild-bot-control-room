@@ -8,6 +8,13 @@
       "when": 1798427404354,
       "tag": "0000_dashboard_core",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798428204813,
+      "tag": "0001_bot_customization",
+      "breakpoints": true
     }
   ]
 }

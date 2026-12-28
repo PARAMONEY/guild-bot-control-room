@@ -52,20 +52,18 @@ const columns: Column<Ticket>[] = [
 
 function TicketsPage() {
   const { snapshot } = useDashboard();
+  const rows = snapshot?.tickets ?? [];
   return (
     <>
       <PageHeader title="Tickets" description="The 100 most recent support tickets." />
-      {!snapshot ? (
-        <ConnectPrompt />
-      ) : (
-        <Panel className="overflow-hidden">
-          {snapshot.tickets.length === 0 ? (
+      {!snapshot ? <ConnectPrompt /> : null}
+      <Panel className="overflow-hidden">
+          {rows.length === 0 ? (
             <EmptyState icon={TicketIcon} title="No tickets yet" hint="Tickets members open will be listed here." />
           ) : (
-            <DataTable columns={columns} rows={snapshot.tickets} rowKey={(t) => String(t.ticketNumber)} />
+            <DataTable columns={columns} rows={rows} rowKey={(t) => String(t.ticketNumber)} />
           )}
-        </Panel>
-      )}
+      </Panel>
     </>
   );
 }

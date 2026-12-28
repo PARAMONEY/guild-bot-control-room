@@ -46,20 +46,18 @@ const columns: Column<Giveaway>[] = [
 
 function GiveawaysPage() {
   const { snapshot } = useDashboard();
+  const rows = snapshot?.giveaways ?? [];
   return (
     <>
       <PageHeader title="Giveaways" description="The 50 most recent giveaways." />
-      {!snapshot ? (
-        <ConnectPrompt />
-      ) : (
-        <Panel className="overflow-hidden">
-          {snapshot.giveaways.length === 0 ? (
+      {!snapshot ? <ConnectPrompt /> : null}
+      <Panel className="overflow-hidden">
+          {rows.length === 0 ? (
             <EmptyState icon={Gift} title="No giveaways yet" hint="Giveaways you start in Discord will be listed here." />
           ) : (
-            <DataTable columns={columns} rows={snapshot.giveaways} rowKey={(g, i) => g.id || String(i)} />
+            <DataTable columns={columns} rows={rows} rowKey={(g, i) => g.id || String(i)} />
           )}
-        </Panel>
-      )}
+      </Panel>
     </>
   );
 }

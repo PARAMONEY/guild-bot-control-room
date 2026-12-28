@@ -125,22 +125,23 @@ export function EmptyState({ icon: Icon, title, hint }: { icon: LucideIcon; titl
   );
 }
 
-/** Shown on every page until the bot has sent its first update. */
+/** A slim note on every page until the bot has sent its first update. Pages stay usable. */
 export function ConnectPrompt() {
   return (
-    <Panel className="flex flex-col items-center px-6 py-16 text-center">
-      <span className="grid size-12 place-items-center rounded-xl bg-primary/15 text-primary-glow">
-        <PlugZap className="size-6" />
-      </span>
-      <h2 className="mt-5 text-lg font-semibold">Your bot isn't connected yet</h2>
-      <p className="mt-2 max-w-md text-sm text-muted-foreground">
-        This page fills in as soon as your bot sends its first update. Connecting takes a couple
-        of minutes.
-      </p>
-      <Button asChild className="mt-6">
-        <Link to="/connect">Connect your bot</Link>
+    <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 p-3 pl-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <PlugZap className="size-5 shrink-0 text-warning" />
+        <p className="min-w-0 text-sm">
+          <span className="font-medium">Your bot isn't online yet.</span>{" "}
+          <span className="text-muted-foreground">
+            Live numbers appear once it connects. Anything you change now is saved and applied then.
+          </span>
+        </p>
+      </div>
+      <Button asChild size="sm" variant="outline" className="shrink-0">
+        <Link to="/connect">Connect</Link>
       </Button>
-    </Panel>
+    </div>
   );
 }
 

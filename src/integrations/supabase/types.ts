@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      apply_reports: {
+        Row: {
+          issues: NonNullable<Json>
+          key: string
+          ok: boolean
+          reported_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          issues?: NonNullable<Json>
+          key: string
+          ok: boolean
+          reported_at?: string
+        }
+        Update: {
+          issues?: NonNullable<Json>
+          key?: string
+          ok?: boolean
+          reported_at?: string
+        }
+        Relationships: []
+      }
       bot_connections: {
         Row: {
           created_at: string
@@ -39,6 +61,75 @@ export type Database = {
           last_sync_at?: string | null
           token_hash?: string
           token_hint?: string
+        }
+        Relationships: []
+      }
+      bot_settings: {
+        Row: {
+          branding: NonNullable<Json>
+          disabled_commands: string[]
+          id: number
+          nickname: string | null
+          revision: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branding?: NonNullable<Json>
+          disabled_commands?: string[]
+          id?: number
+          nickname?: string | null
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          branding?: NonNullable<Json>
+          disabled_commands?: string[]
+          id?: number
+          nickname?: string | null
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      brand_images: {
+        Row: {
+          data_url: string
+          kind: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          data_url: string
+          kind: string
+          updated_at?: string
+        }
+        Update: {
+          data_url?: string
+          kind?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      command_catalog: {
+        Row: {
+          description: string
+          locked: boolean
+          name: string
+          subcommands: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          description?: string
+          locked?: boolean
+          name: string
+          subcommands?: NonNullable<Json>
+        }
+        Update: {
+          description?: string
+          locked?: boolean
+          name?: string
+          subcommands?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -73,6 +164,47 @@ export type Database = {
           occurred_at?: string
           user_id?: string
           username?: string
+        }
+        Relationships: []
+      }
+      module_defaults: {
+        Row: {
+          document: NonNullable<Json>
+          label: string
+          module: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          document?: NonNullable<Json>
+          label?: string
+          module: string
+          updated_at?: string
+        }
+        Update: {
+          document?: NonNullable<Json>
+          label?: string
+          module?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      module_settings: {
+        Row: {
+          document: NonNullable<Json>
+          module: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          document: NonNullable<Json>
+          module: string
+          updated_at?: string
+        }
+        Update: {
+          document?: NonNullable<Json>
+          module?: string
+          updated_at?: string
         }
         Relationships: []
       }

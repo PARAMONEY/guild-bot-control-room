@@ -31,8 +31,12 @@ use the editor.
 
 ## Architecture
 
-- The Discord bot runs on the user's own host; the dashboard never talks to Discord or the bot's MongoDB. The bot add-on (`public/dashboard-sync.js`) pushes read-only snapshots to `/api/public/bot/sync`. Why: the bot's database is not reachable from the hosted app.
-- The add-on and the dashboard share one payload contract in `src/lib/sync-schema.ts`; change both together. Why: the route rejects payloads that don't match.
+- The Discord bot runs on the user's own host; the dashboard never talks to Discord or the bot's MongoDB. The bot add-on (`public/dashboard-sync.js`) pushes snapshots to `/api/public/bot/sync` and pulls owner changes from `/api/public/bot/settings`. Why: the bot's database is not reachable from the hosted app.
+- Bot customization is global (not per server) and stored in `bot_settings`, `module_settings` and `brand_images`; a database trigger bumps `bot_settings.revision` on every change and the add-on re-fetches only when it differs. The bot's answers go to `apply_reports`, which must never bump the revision. Why: cheap polling without a feedback loop.
+- Module settings are whole documents in the bot's own YAML shape; the add-on validates them with the bot's `normalizeModuleDocument` and serves them through the bot's add-on configuration provider. The dashboard never judges validity itself. Why: one source of truth for what the bot accepts.
+- `module_defaults` and `command_catalog` hold the bot's standard settings and commands so every page works before the bot connects; the live bot overwrites them on sync.
+- The add-on is tested against the user's bot source, not copied from the vendor's own dashboard add-on. Why: that add-on is separately licensed.
+- The add-on and the dashboard share payload contracts in `src/lib/sync-schema.ts` and `src/lib/settings-schema.ts`; change both sides together. Why: the route rejects payloads that don't match.
 - The sync route authenticates with a connection key stored only as a SHA-256 hash in `bot_connections`. Why: a leaked database row must not expose a usable key.
 - Dashboard pages live under `src/routes/_authenticated/` (client-rendered, session in the browser) and read through `useDashboard()`; access is owner-only via `user_roles`/`has_role`, checked again in every server function.
 - Dark-only theme: colour tokens are defined once for `:root, .dark` in `src/styles.css`.

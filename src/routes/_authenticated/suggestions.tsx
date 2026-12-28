@@ -61,20 +61,18 @@ const columns: Column<Suggestion>[] = [
 
 function SuggestionsPage() {
   const { snapshot } = useDashboard();
+  const rows = snapshot?.suggestions ?? [];
   return (
     <>
       <PageHeader title="Suggestions" description="The 100 most recent suggestions." />
-      {!snapshot ? (
-        <ConnectPrompt />
-      ) : (
-        <Panel className="overflow-hidden">
-          {snapshot.suggestions.length === 0 ? (
+      {!snapshot ? <ConnectPrompt /> : null}
+      <Panel className="overflow-hidden">
+          {rows.length === 0 ? (
             <EmptyState icon={Lightbulb} title="No suggestions yet" hint="Ideas your members post will be listed here." />
           ) : (
-            <DataTable columns={columns} rows={snapshot.suggestions} rowKey={(s, i) => s.id || String(i)} />
+            <DataTable columns={columns} rows={rows} rowKey={(s, i) => s.id || String(i)} />
           )}
-        </Panel>
-      )}
+      </Panel>
     </>
   );
 }

@@ -45,20 +45,18 @@ const columns: Column<LeaderboardEntry>[] = [
 
 function LeaderboardPage() {
   const { snapshot } = useDashboard();
+  const rows = snapshot?.leaderboard ?? [];
   return (
     <>
       <PageHeader title="Leaderboard" description="Your top 100 members by total XP." />
-      {!snapshot ? (
-        <ConnectPrompt />
-      ) : (
-        <Panel className="overflow-hidden">
-          {snapshot.leaderboard.length === 0 ? (
+      {!snapshot ? <ConnectPrompt /> : null}
+      <Panel className="overflow-hidden">
+          {rows.length === 0 ? (
             <EmptyState icon={Trophy} title="Nobody has earned XP yet" hint="Members appear here once they start chatting." />
           ) : (
-            <DataTable columns={columns} rows={snapshot.leaderboard} rowKey={(r) => r.userId} />
+            <DataTable columns={columns} rows={rows} rowKey={(r) => r.userId} />
           )}
-        </Panel>
-      )}
+      </Panel>
     </>
   );
 }

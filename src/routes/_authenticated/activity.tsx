@@ -23,13 +23,10 @@ function ActivityPage() {
   return (
     <>
       <PageHeader title="Activity" description="The 200 most recent commands people used." />
-      {!snapshot ? (
-        <ConnectPrompt />
-      ) : (
-        <Panel className="overflow-hidden">
-          <ActivityTable events={events} />
-        </Panel>
-      )}
+      {!snapshot ? <ConnectPrompt /> : null}
+      <Panel className="overflow-hidden">
+        <ActivityTable events={events} />
+      </Panel>
     </>
   );
 }

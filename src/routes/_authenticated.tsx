@@ -14,8 +14,10 @@ import {
   LayoutDashboard,
   Lightbulb,
   LogOut,
+  Palette,
   PlugZap,
   ShieldOff,
+  SlidersHorizontal,
   TerminalSquare,
   Ticket,
   Trophy,
@@ -49,7 +51,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
-import { dashboardQuery, useDashboard } from "@/lib/dashboard-queries";
+import { customizationQuery, dashboardQuery, useDashboard } from "@/lib/dashboard-queries";
 
 type NavPath =
   | "/overview"
@@ -60,6 +62,8 @@ type NavPath =
   | "/tickets"
   | "/giveaways"
   | "/suggestions"
+  | "/branding"
+  | "/settings"
   | "/connect";
 
 const navGroups: { label: string | null; items: { to: NavPath; title: string; icon: LucideIcon }[] }[] = [
@@ -70,6 +74,13 @@ const navGroups: { label: string | null; items: { to: NavPath; title: string; ic
       { to: "/commands", title: "Commands", icon: TerminalSquare },
       { to: "/leaderboard", title: "Leaderboard", icon: Trophy },
       { to: "/activity", title: "Activity", icon: Activity },
+    ],
+  },
+  {
+    label: "Customize",
+    items: [
+      { to: "/branding", title: "Branding", icon: Palette },
+      { to: "/settings", title: "Module Settings", icon: SlidersHorizontal },
     ],
   },
   { label: "Moderation", items: [{ to: "/cases", title: "Moderation Cases", icon: Gavel }] },
@@ -96,7 +107,12 @@ export const Route = createFileRoute("/_authenticated")({
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/auth" });
   },
-  loader: ({ context, deps }) => context.queryClient.ensureQueryData(dashboardQuery(deps.server)),
+  loader: async ({ context, deps }) => {
+    const dashboard = await context.queryClient.ensureQueryData(dashboardQuery(deps.server));
+    // Only the owner may read the bot's settings; everyone else gets the "No access" screen.
+    if (dashboard.isOwner) await context.queryClient.ensureQueryData(customizationQuery);
+    return dashboard;
+  },
   component: DashboardLayout,
   errorComponent: LayoutError,
   notFoundComponent: () => (

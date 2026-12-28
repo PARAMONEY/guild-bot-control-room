@@ -1,6 +1,7 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
+import { getBrandImages, getCustomization, getModule } from "./customize.functions";
 import { getDashboard } from "./dashboard.functions";
 
 export const dashboardQuery = (server: string | undefined) =>
@@ -15,4 +16,30 @@ const authedRoute = getRouteApi("/_authenticated");
 export function useDashboard() {
   const { server } = authedRoute.useSearch();
   return useSuspenseQuery(dashboardQuery(server)).data;
+}
+
+export const customizationQuery = queryOptions({
+  queryKey: ["customization"],
+  queryFn: () => getCustomization(),
+  refetchInterval: 15_000,
+});
+
+export const brandImagesQuery = queryOptions({
+  queryKey: ["brand-images"],
+  queryFn: () => getBrandImages(),
+  staleTime: 60_000,
+});
+
+export const moduleQuery = (module: string) =>
+  queryOptions({
+    queryKey: ["module", module],
+    queryFn: () => getModule({ data: { module } }),
+    refetchInterval: 15_000,
+  });
+
+/** True while the bot has sent an update in the last few minutes. */
+export function useBotConnected(): boolean {
+  const { connection } = useDashboard();
+  if (!connection?.lastSyncAt) return false;
+  return Date.now() - Date.parse(connection.lastSyncAt) < 3 * 60_000;
 }
