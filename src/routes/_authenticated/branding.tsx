@@ -242,7 +242,7 @@ function BrandingPage() {
         </Card>
 
         <div className="space-y-4">
-          <Card title="Status" hint="What members see next to the bot's name.">
+          <Card title="Status" hint="What members see next to the bot's name. Activities set up on the Bot Activity page are shown instead of this one.">
             <FieldRow id="bot-status" label="Presence">
               <Select
                 value={form.branding.status ?? UNCHANGED}

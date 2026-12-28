@@ -11,7 +11,9 @@
  *    status, nickname, brand colour, command switches and module settings) within
  *    about 15 seconds and applies it, then reports back whether it worked;
  *  - posts the ticket panels, the verification panel and the Honey Pot warning when
- *    you ask for it on the dashboard's "Panels" page.
+ *    you ask for it on the dashboard's "Panels" page;
+ *  - renames, changes and creates channels and categories, and manages the bot's
+ *    rotating activities, when you ask for it on the dashboard.
  *
  * Module settings are checked by the bot's own settings checker before they are used;
  * settings it rejects are never applied. The bot's files on disk are not modified.
@@ -36,6 +38,8 @@ const TAG = '[DashboardSync]';
 const STATE_FILE = path.join(__dirname, '.dashboard-sync-state.json');
 const PRIVATE = /token|secret|password|cookie|decryption|^MongoURI$|^WebhookURL$|^SavePath$|^Workers$/i;
 const ACTIVITY_TYPES = { playing: 0, listening: 2, watching: 3, custom: 4, competing: 5 };
+const NEW_CHANNEL_TYPES = { text: 0, voice: 2, category: 4, announcement: 5, forum: 15 };
+const PRESENCES = ['online', 'idle', 'dnd', 'invisible'];
 
 function settings() {
   const url = String(process.env.DASHBOARD_SYNC_URL || '').trim().replace(/\/+$/, '');
@@ -164,7 +168,22 @@ function channelList(guild) {
     .filter((channel) => CHANNEL_KINDS[channel.type])
     .sort((a, b) => number(a.rawPosition) - number(b.rawPosition))
     .slice(0, 500)
-    .map((channel) => ({ id: String(channel.id), name: clip(channel.name, 120), kind: CHANNEL_KINDS[channel.type] }));
+    .map((channel) => {
+      let editable = true;
+      try { editable = channel.manageable !== false; } catch { /* unknown counts as allowed; Discord has the last word */ }
+      return {
+        id: String(channel.id),
+        name: clip(channel.name, 120),
+        kind: CHANNEL_KINDS[channel.type],
+        parentId: channel.parentId ? String(channel.parentId) : null,
+        position: number(channel.rawPosition),
+        topic: clip(channel.topic, 1024),
+        slowMode: number(channel.rateLimitPerUser),
+        ageRestricted: channel.nsfw === true,
+        userLimit: number(channel.userLimit),
+        editable,
+      };
+    });
 }
 
 function roleList(guild) {
@@ -319,7 +338,7 @@ async function guildSummary(client, guild, db) {
 
 module.exports = {
   name: 'dashboard-sync',
-  version: '2.4.0',
+  version: '2.5.0',
   description: 'Connects the bot to the web dashboard',
 
   create(context) {
@@ -353,6 +372,7 @@ module.exports = {
     let registry = null;
     let lastError = '';
     const failedNicknames = new Set();
+    let rotationActive = false;
     const timers = [];
 
     // ---- module settings -------------------------------------------------
@@ -470,6 +490,8 @@ module.exports = {
     // ---- branding --------------------------------------------------------
 
     async function keepPresence(branding, issues) {
+      // The bot's own rotating activities win over the single status from Branding.
+      if (rotationActive) return;
       if (!branding || (!branding.status && !branding.activityType)) return;
       const wanted = {};
       if (branding.status) wanted.status = branding.status;
@@ -628,6 +650,8 @@ module.exports = {
       const details = action.payload && typeof action.payload === 'object' ? action.payload : {};
       if (String(action.kind).startsWith('image_')) return changePictures(action, guild, details);
       if (action.kind === 'card_preview') return drawCard(action, guild, details);
+      if (action.kind === 'channel_update' || action.kind === 'channel_create') return changeChannel(action, guild, details);
+      if (String(action.kind).startsWith('activity_')) return changeActivity(action, guild, details);
       if (action.kind === 'emoji_add' || action.kind === 'emoji_remove') {
         const NEEDS = 'The bot needs the "Manage Expressions" permission in your server to change emojis.';
         const me = guild.members?.me;
@@ -668,6 +692,176 @@ module.exports = {
       const warnings = (drawn.warnings || []).slice(0, 10).map((warning) => clip(warning, 300));
       await post('/api/public/bot/preview', { id: String(action.id), image, warnings });
       return warnings.length ? warnings.join(' ') : 'Preview drawn';
+    }
+
+    /** Gives up waiting, not the change itself: Discord finishes a held-back rename later. */
+    function withinSeconds(promise, seconds, message) {
+      let timer;
+      const late = new Promise((_, reject) => { timer = setTimeout(() => reject(problem(message)), seconds * 1000); });
+      promise.catch(() => {});
+      return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+    }
+
+    async function changeChannel(action, guild, details) {
+      const NEEDS = 'The bot needs the "Manage Channels" permission in your server to do this.';
+      const me = guild.members?.me;
+      const category = (id) => {
+        const found = guild.channels.cache.get(String(id));
+        if (!found || found.type !== 4) throw problem('That category is no longer in the server.');
+        return found;
+      };
+      try {
+        if (action.kind === 'channel_create') {
+          const type = NEW_CHANNEL_TYPES[details.type];
+          const name = String(details.name || '').trim().slice(0, 100);
+          if (type === undefined || !name) throw problem('The new channel needs a name and a kind.');
+          let allowed = true;
+          try { allowed = me?.permissions?.has ? me.permissions.has('ManageChannels') : true; } catch { allowed = true; }
+          if (!allowed) throw problem(NEEDS);
+          const options = { name, type, reason: 'Created from the dashboard' };
+          if (details.categoryId && type !== 4) options.parent = category(details.categoryId).id;
+          const created = await guild.channels.create(options);
+          return `Created ${created?.name || name}`;
+        }
+
+        const channel = guild.channels.cache.get(String(details.id))
+          || await guild.channels.fetch?.(String(details.id)).catch(() => null);
+        if (!channel || typeof channel.edit !== 'function') throw problem('That channel is no longer in the server.');
+        if (channel.manageable === false) throw problem('The bot is not allowed to change that channel. Give its role Manage Channels there.');
+        const changes = details.changes && typeof details.changes === 'object' ? details.changes : {};
+        const edit = {};
+        if (typeof changes.name === 'string' && changes.name.trim()) edit.name = changes.name.trim().slice(0, 100);
+        if (typeof changes.topic === 'string') edit.topic = changes.topic.slice(0, 1024);
+        if (Number.isInteger(changes.slowMode)) edit.rateLimitPerUser = Math.min(21_600, Math.max(0, changes.slowMode));
+        if (typeof changes.ageRestricted === 'boolean') edit.nsfw = changes.ageRestricted;
+        if (Number.isInteger(changes.userLimit)) edit.userLimit = Math.min(99, Math.max(0, changes.userLimit));
+        if (changes.categoryId === null) edit.parent = null;
+        else if (typeof changes.categoryId === 'string') edit.parent = category(changes.categoryId).id;
+        if (!Object.keys(edit).length) throw problem('There was nothing to change.');
+        const before = channel.name;
+        const renames = edit.name !== undefined || edit.topic !== undefined;
+        const work = channel.edit({ ...edit, reason: 'Changed from the dashboard' });
+        await (renames
+          ? withinSeconds(work, 12, 'Discord is holding this back: a channel\'s name and topic can change only twice every 10 minutes. It should go through by itself once Discord allows it.')
+          : work);
+        return edit.name !== undefined && edit.name !== before ? `Renamed ${before} to ${edit.name}` : `Changed ${before}`;
+      } catch (error) {
+        if (error?.friendly) throw error;
+        const code = Number(error?.code);
+        if (code === 50013 || code === 50001 || error?.status === 403) throw problem(NEEDS);
+        if (code === 30013) throw problem('This server already has as many channels as Discord allows.');
+        if (code === 50035) throw problem('Discord refused that: the name or one of the settings is not allowed for this kind of channel.');
+        if (code === 50024) throw problem('Discord does not allow that for this kind of channel.');
+        throw error;
+      }
+    }
+
+    function activityManager() {
+      const manager = modules?.serverStats?.manager;
+      return manager?.models?.BotActivity && typeof manager.applyActivity === 'function' ? manager : null;
+    }
+
+    function activityConfig(manager, guildId) {
+      let config = null;
+      try { config = guildId ? manager.configForGuild?.(guildId)?.activity : null; } catch { config = null; }
+      return config || manager.config?.activity || {};
+    }
+
+    /** The rotation as the bot stores it, for the dashboard's Bot activity page. */
+    async function activityState() {
+      const manager = activityManager();
+      if (!manager) return null;
+      const document = await manager.models.BotActivity.findOne({ key: 'global' }).lean();
+      const guildId = document?.guildId || client.guilds.cache.values().next().value?.id || null;
+      const config = activityConfig(manager, guildId);
+      const activities = (document?.activities || []).slice(0, 25).map((activity) => ({
+        id: clip(activity.id, 40),
+        text: clip(activity.text, 128),
+        presence: PRESENCES.includes(activity.presence) ? activity.presence : 'online',
+        streamingUrl: activity.streamingUrl ? clip(activity.streamingUrl, 2000) : null,
+      })).filter((activity) => activity.id);
+      const enabled = config.enabled !== false;
+      rotationActive = enabled && activities.length > 0;
+      const now = client.user?.presence?.activities?.[0];
+      return {
+        enabled,
+        limit: Math.min(25, Math.max(1, Math.round(number(config.maximumActivities)) || 10)),
+        rotationSeconds: Math.round(number(config.rotationIntervalMs) / 1000) || 120,
+        guildId: guildId ? String(guildId) : null,
+        activities,
+        showing: now ? clip(now.type === 4 ? now.state : now.name, 200) || null : null,
+        status: clip(client.user?.presence?.status, 20) || null,
+      };
+    }
+
+    /** Does what the bot's /botactivity command does, on the bot's own list. */
+    async function changeActivity(action, guild, details) {
+      const manager = activityManager();
+      if (!manager) throw problem('This bot version cannot manage its activities from the dashboard.');
+      const Model = manager.models.BotActivity;
+      let document = await Model.findOne({ key: 'global' });
+      const config = activityConfig(manager, document?.guildId || guild.id);
+      if (config.enabled === false) throw problem('Bot activity is switched off in the bot\'s settings.');
+      // The bot fills words like {members} with the numbers of the server that owns the list.
+      const home = () => client.guilds.cache.get(document.guildId) || guild;
+      const values = () => {
+        const text = String(details.text || '').trim().slice(0, 128);
+        const presence = PRESENCES.includes(details.presence) ? details.presence : 'online';
+        const streamingUrl = details.streamingUrl ? String(details.streamingUrl).trim() : null;
+        const valid = botRequire('modules/ServerStats/manager')?.validStreamingUrl;
+        if (!text) throw problem('The activity needs some text.');
+        if (streamingUrl && typeof valid === 'function' && !valid(streamingUrl)) {
+          throw problem('The streaming link must be an https link to Twitch or YouTube.');
+        }
+        return { text, presence, streamingUrl };
+      };
+      const find = () => {
+        const activity = document?.activities?.find((entry) => entry.id === String(details.id));
+        if (!activity) throw problem('That activity is no longer in the list.');
+        return activity;
+      };
+
+      if (action.kind === 'activity_add') {
+        if (!document) document = new Model({ key: 'global', guildId: guild.id, activities: [] });
+        const limit = Math.round(number(config.maximumActivities)) || 10;
+        if (document.activities.length >= limit) throw problem(`The bot keeps at most ${limit} activities. Remove one before adding another.`);
+        const activity = { id: crypto.randomBytes(5).toString('hex'), ...values(), createdAt: new Date() };
+        document.activities.push(activity);
+        await document.save();
+        rotationActive = true;
+        await manager.applyActivity(activity, home());
+        return `Added "${activity.text}" and showing it now`;
+      }
+      if (action.kind === 'activity_edit') {
+        const activity = find();
+        Object.assign(activity, values());
+        await document.save();
+        await manager.applyActivity(activity, home());
+        return `Changed to "${activity.text}" and showing it now`;
+      }
+      if (action.kind === 'activity_remove') {
+        const activity = find();
+        const text = activity.text;
+        document.activities.splice(document.activities.indexOf(activity), 1);
+        await document.save();
+        rotationActive = document.activities.length > 0;
+        if (document.activities.length) await manager.applyActivity(document.activities[0], home());
+        else await manager.clearPresence?.();
+        return `Removed "${text}"`;
+      }
+      if (action.kind === 'activity_show') {
+        const activity = find();
+        await manager.applyActivity(activity, home());
+        return `Showing "${activity.text}" now; the rotation carries on by itself`;
+      }
+      if (action.kind === 'activity_clear') {
+        if (document) await document.deleteOne();
+        manager.activityIndex = 0;
+        rotationActive = false;
+        await manager.clearPresence?.();
+        return 'Removed every activity';
+      }
+      throw problem('This add-on version does not know that request. Download the newest add-on file.');
     }
 
     async function changeEmoji(action, guild, details) {
@@ -798,7 +992,7 @@ module.exports = {
       const asked = Array.isArray(answer.actions) ? answer.actions.slice(0, 20) : [];
       for (const action of asked) done.push(await runAction(action));
       // New and removed emojis should show on the dashboard without waiting a minute.
-      if (asked.some((action) => String(action?.kind).startsWith('emoji_'))) timers.push(setTimeout(() => { safeSync(); }, 1_500));
+      if (asked.some((action) => /^(emoji|channel|activity)_/.test(String(action?.kind)))) timers.push(setTimeout(() => { safeSync(); }, 1_500));
       if (!outcome.length && !done.length) return;
       try { await post('/api/public/bot/settings', { revision: state.revision, reports: outcome, actions: false, actionResults: done }); }
       catch { pendingReports = outcome; pendingResults = done; }
@@ -831,6 +1025,10 @@ module.exports = {
         } catch (error) { console.warn(`${TAG} Could not read the bot's module files: ${error.message}`); }
       }
 
+      let activity = null;
+      try { activity = await activityState(); }
+      catch (error) { console.warn(`${TAG} Could not read the bot's activities: ${error.message}`); }
+
       const events = queuedEvents.slice(0, MAX_QUEUED_EVENTS);
       await post('/api/public/bot/sync', {
         bot: {
@@ -847,6 +1045,7 @@ module.exports = {
         guilds,
         events,
         defaults,
+        activity,
       });
       queuedEvents.splice(0, events.length);
       if (defaults) { state.defaultsHash = defaultsHash; saveState(); }

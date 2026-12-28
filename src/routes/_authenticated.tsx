@@ -17,8 +17,10 @@ import {
   LayoutDashboard,
   Lightbulb,
   LogOut,
+  Hash,
   Palette,
   PlugZap,
+  Radio,
   Send,
   ShieldAlert,
   ShieldOff,
@@ -79,6 +81,8 @@ type NavPath =
   | "/suggestions"
   | "/branding"
   | "/settings"
+  | "/channels"
+  | "/bot-activity"
   | "/connect";
 
 const navGroups: {
@@ -99,6 +103,7 @@ const navGroups: {
     label: "Customize",
     items: [
       { to: "/branding", title: "Branding", icon: Palette },
+      { to: "/bot-activity", title: "Bot Activity", icon: Radio },
       { to: "/settings", title: "Module Settings", icon: SlidersHorizontal },
     ],
   },
@@ -123,6 +128,7 @@ const navGroups: {
       { to: "/welcome", title: "Welcome & Leave", icon: DoorOpen },
       { to: "/giveaways", title: "Giveaways", icon: Gift },
       { to: "/suggestions", title: "Suggestions", icon: Lightbulb },
+      { to: "/channels", title: "Channels", icon: Hash },
       { to: "/emojis", title: "Emojis", icon: Smile },
     ],
   },

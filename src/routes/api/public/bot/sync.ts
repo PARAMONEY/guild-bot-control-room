@@ -92,6 +92,11 @@ export const Route = createFileRoute("/api/public/bot/sync")({
           if (defaults.error) return Response.json({ error: "Could not save" }, { status: 500 });
         }
 
+        if (payload.activity) {
+          const activity = await supabaseAdmin.from("bot_activity").upsert({ id: 1, state: json(payload.activity), synced_at: now });
+          if (activity.error) return Response.json({ error: "Could not save" }, { status: 500 });
+        }
+
         await supabaseAdmin
           .from("bot_connections")
           .update({ last_sync_at: now })

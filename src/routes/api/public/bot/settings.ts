@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { authenticateBot } from "@/lib/bot-auth.server";
 import { ACTION_TIMEOUT_MS } from "@/lib/panels";
+import { ACTIONS_PER_POLL } from "@/lib/server-tools";
 import { settingsPollSchema } from "@/lib/settings-schema";
 
 // The bot add-on asks here, a few times a minute, whether anything changed in the
@@ -39,25 +40,44 @@ export const Route = createFileRoute("/api/public/bot/settings")({
               status: result.ok ? "done" : "failed",
               message: result.message,
               finished_at: new Date().toISOString(),
-              // Uploaded pictures are only needed until the bot has used them.
-              payload: {},
             })
             .eq("id", result.id)
             .eq("status", "sent");
           if (updated.error) return Response.json({ error: "Could not save" }, { status: 500 });
         }
+        if (parsed.data.actionResults.length > 0) {
+          // Uploaded pictures are only needed until the bot has used them. Channel
+          // changes keep their few words: they count towards Discord's rename limit.
+          const cleared = await supabaseAdmin
+            .from("bot_actions")
+            .update({ payload: {} })
+            .in("id", parsed.data.actionResults.map((result) => result.id))
+            .in("status", ["done", "failed"])
+            .not("kind", "like", "channel_%");
+          if (cleared.error) return Response.json({ error: "Could not save" }, { status: 500 });
+        }
 
         // Hand each waiting request to the bot once; stale ones are left to expire.
         let actions: { id: string; kind: string; guildId: string; channelId: string | null; panel: string | null; payload: unknown }[] = [];
         if (parsed.data.actions) {
+          // Oldest first and only as many as the bot takes at once; the rest stay waiting.
+          const next = await supabaseAdmin
+            .from("bot_actions")
+            .select("id")
+            .eq("status", "pending")
+            .gt("created_at", new Date(Date.now() - ACTION_TIMEOUT_MS).toISOString())
+            .order("created_at")
+            .order("id")
+            .limit(ACTIONS_PER_POLL);
+          if (next.error) return Response.json({ error: "Server error" }, { status: 500 });
           const claimed = await supabaseAdmin
             .from("bot_actions")
             .update({ status: "sent" })
             .eq("status", "pending")
-            .gt("created_at", new Date(Date.now() - ACTION_TIMEOUT_MS).toISOString())
-            .select("id, kind, guild_id, channel_id, panel, payload");
+            .in("id", next.data.map((row) => row.id))
+            .select("id, kind, guild_id, channel_id, panel, payload, created_at");
           if (claimed.error) return Response.json({ error: "Server error" }, { status: 500 });
-          actions = claimed.data.map((row) => ({
+          actions = [...claimed.data].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((row) => ({
             id: row.id,
             kind: row.kind,
             guildId: row.guild_id,

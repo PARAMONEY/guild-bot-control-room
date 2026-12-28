@@ -15,8 +15,10 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedBlockedPicturesRouteImport } from './routes/_authenticated/blocked-pictures'
+import { Route as AuthenticatedBotActivityRouteImport } from './routes/_authenticated/bot-activity'
 import { Route as AuthenticatedBrandingRouteImport } from './routes/_authenticated/branding'
 import { Route as AuthenticatedCasesRouteImport } from './routes/_authenticated/cases'
+import { Route as AuthenticatedChannelsRouteImport } from './routes/_authenticated/channels'
 import { Route as AuthenticatedCommandsRouteImport } from './routes/_authenticated/commands'
 import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticated/connect'
 import { Route as AuthenticatedEmojisRouteImport } from './routes/_authenticated/emojis'
@@ -67,6 +69,12 @@ const AuthenticatedBlockedPicturesRoute =
     path: '/blocked-pictures',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedBotActivityRoute =
+  AuthenticatedBotActivityRouteImport.update({
+    id: '/bot-activity',
+    path: '/bot-activity',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedBrandingRoute = AuthenticatedBrandingRouteImport.update({
   id: '/branding',
   path: '/branding',
@@ -75,6 +83,11 @@ const AuthenticatedBrandingRoute = AuthenticatedBrandingRouteImport.update({
 const AuthenticatedCasesRoute = AuthenticatedCasesRouteImport.update({
   id: '/cases',
   path: '/cases',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedChannelsRoute = AuthenticatedChannelsRouteImport.update({
+  id: '/channels',
+  path: '/channels',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedCommandsRoute = AuthenticatedCommandsRouteImport.update({
@@ -183,8 +196,10 @@ export interface FileRoutesByFullPath {
   '/activity': typeof AuthenticatedActivityRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/blocked-pictures': typeof AuthenticatedBlockedPicturesRoute
+  '/bot-activity': typeof AuthenticatedBotActivityRoute
   '/branding': typeof AuthenticatedBrandingRoute
   '/cases': typeof AuthenticatedCasesRoute
+  '/channels': typeof AuthenticatedChannelsRoute
   '/commands': typeof AuthenticatedCommandsRoute
   '/connect': typeof AuthenticatedConnectRoute
   '/emojis': typeof AuthenticatedEmojisRoute
@@ -211,8 +226,10 @@ export interface FileRoutesByTo {
   '/activity': typeof AuthenticatedActivityRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/blocked-pictures': typeof AuthenticatedBlockedPicturesRoute
+  '/bot-activity': typeof AuthenticatedBotActivityRoute
   '/branding': typeof AuthenticatedBrandingRoute
   '/cases': typeof AuthenticatedCasesRoute
+  '/channels': typeof AuthenticatedChannelsRoute
   '/commands': typeof AuthenticatedCommandsRoute
   '/connect': typeof AuthenticatedConnectRoute
   '/emojis': typeof AuthenticatedEmojisRoute
@@ -241,8 +258,10 @@ export interface FileRoutesById {
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
   '/_authenticated/blocked-pictures': typeof AuthenticatedBlockedPicturesRoute
+  '/_authenticated/bot-activity': typeof AuthenticatedBotActivityRoute
   '/_authenticated/branding': typeof AuthenticatedBrandingRoute
   '/_authenticated/cases': typeof AuthenticatedCasesRoute
+  '/_authenticated/channels': typeof AuthenticatedChannelsRoute
   '/_authenticated/commands': typeof AuthenticatedCommandsRoute
   '/_authenticated/connect': typeof AuthenticatedConnectRoute
   '/_authenticated/emojis': typeof AuthenticatedEmojisRoute
@@ -271,8 +290,10 @@ export interface FileRouteTypes {
     | '/activity'
     | '/analytics'
     | '/blocked-pictures'
+    | '/bot-activity'
     | '/branding'
     | '/cases'
+    | '/channels'
     | '/commands'
     | '/connect'
     | '/emojis'
@@ -299,8 +320,10 @@ export interface FileRouteTypes {
     | '/activity'
     | '/analytics'
     | '/blocked-pictures'
+    | '/bot-activity'
     | '/branding'
     | '/cases'
+    | '/channels'
     | '/commands'
     | '/connect'
     | '/emojis'
@@ -328,8 +351,10 @@ export interface FileRouteTypes {
     | '/_authenticated/activity'
     | '/_authenticated/analytics'
     | '/_authenticated/blocked-pictures'
+    | '/_authenticated/bot-activity'
     | '/_authenticated/branding'
     | '/_authenticated/cases'
+    | '/_authenticated/channels'
     | '/_authenticated/commands'
     | '/_authenticated/connect'
     | '/_authenticated/emojis'
@@ -406,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBlockedPicturesRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/bot-activity': {
+      id: '/_authenticated/bot-activity'
+      path: '/bot-activity'
+      fullPath: '/bot-activity'
+      preLoaderRoute: typeof AuthenticatedBotActivityRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/branding': {
       id: '/_authenticated/branding'
       path: '/branding'
@@ -418,6 +450,13 @@ declare module '@tanstack/react-router' {
       path: '/cases'
       fullPath: '/cases'
       preLoaderRoute: typeof AuthenticatedCasesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/channels': {
+      id: '/_authenticated/channels'
+      path: '/channels'
+      fullPath: '/channels'
+      preLoaderRoute: typeof AuthenticatedChannelsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/commands': {
@@ -560,8 +599,10 @@ interface AuthenticatedRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
   AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
   AuthenticatedBlockedPicturesRoute: typeof AuthenticatedBlockedPicturesRoute
+  AuthenticatedBotActivityRoute: typeof AuthenticatedBotActivityRoute
   AuthenticatedBrandingRoute: typeof AuthenticatedBrandingRoute
   AuthenticatedCasesRoute: typeof AuthenticatedCasesRoute
+  AuthenticatedChannelsRoute: typeof AuthenticatedChannelsRoute
   AuthenticatedCommandsRoute: typeof AuthenticatedCommandsRoute
   AuthenticatedConnectRoute: typeof AuthenticatedConnectRoute
   AuthenticatedEmojisRoute: typeof AuthenticatedEmojisRoute
@@ -582,8 +623,10 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
   AuthenticatedAnalyticsRoute: AuthenticatedAnalyticsRoute,
   AuthenticatedBlockedPicturesRoute: AuthenticatedBlockedPicturesRoute,
+  AuthenticatedBotActivityRoute: AuthenticatedBotActivityRoute,
   AuthenticatedBrandingRoute: AuthenticatedBrandingRoute,
   AuthenticatedCasesRoute: AuthenticatedCasesRoute,
+  AuthenticatedChannelsRoute: AuthenticatedChannelsRoute,
   AuthenticatedCommandsRoute: AuthenticatedCommandsRoute,
   AuthenticatedConnectRoute: AuthenticatedConnectRoute,
   AuthenticatedEmojisRoute: AuthenticatedEmojisRoute,

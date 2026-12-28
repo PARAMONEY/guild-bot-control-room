@@ -50,6 +50,13 @@
       "when": 1798432584225,
       "tag": "0006_card_previews",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798433399555,
+      "tag": "0007_channels_and_bot_activity",
+      "breakpoints": true
     }
   ]
 }

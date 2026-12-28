@@ -110,6 +110,25 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_activity: {
+        Row: {
+          id: number
+          state: NonNullable<Json>
+          synced_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          state?: NonNullable<Json>
+          synced_at?: string
+        }
+        Update: {
+          id?: number
+          state?: NonNullable<Json>
+          synced_at?: string
+        }
+        Relationships: []
+      }
       bot_connections: {
         Row: {
           created_at: string

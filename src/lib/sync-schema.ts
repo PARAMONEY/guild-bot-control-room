@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { activityStateSchema } from "./bot-activity";
 import { emojiSchema } from "./server-tools";
 import { moduleDefaultSchema } from "./settings-schema";
 
@@ -100,6 +101,16 @@ export const channelSchema = z.object({
   name: text(120),
   /** "text", "voice", "category", "announcement", "forum", "stage" or "thread". */
   kind: text(20),
+  /** The category it sits in. */
+  parentId: optionalText(32),
+  position: count,
+  topic: text(1024),
+  /** Seconds members wait between messages. */
+  slowMode: count,
+  ageRestricted: z.boolean().default(false),
+  userLimit: count,
+  /** False when the bot's role is not allowed to change this channel. */
+  editable: z.boolean().default(true),
 });
 
 export const roleSchema = z.object({
@@ -162,6 +173,8 @@ export const syncPayloadSchema = z.object({
   events: z.array(eventSchema).max(500).default([]),
   /** The bot's own module settings files, sent when they change. */
   defaults: z.array(moduleDefaultSchema).max(60).nullable().default(null),
+  /** The bot's rotating activities; absent from add-on versions that cannot manage them. */
+  activity: activityStateSchema.nullable().default(null),
 });
 
 export type BotInfo = z.infer<typeof botSchema>;

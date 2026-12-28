@@ -7,7 +7,7 @@ import { getCardPreview } from "./cards.functions";
 import { getBrandImages, getCustomization, getModule, getSearchIndex } from "./customize.functions";
 import { getPanels } from "./panels.functions";
 import { getTeam } from "./team.functions";
-import { getServerTools } from "./tools.functions";
+import { getBotActivity, getServerTools } from "./tools.functions";
 import { getDashboard } from "./dashboard.functions";
 
 export const dashboardQuery = (server: string | undefined) =>
@@ -90,3 +90,8 @@ export const cardPreviewQuery = (id: string) =>
     queryKey: ["card-preview", id],
     queryFn: () => getCardPreview({ data: { id } }),
   });
+
+export const botActivityQuery = queryOptions({
+  queryKey: ["bot-activity"],
+  queryFn: () => getBotActivity(),
+});

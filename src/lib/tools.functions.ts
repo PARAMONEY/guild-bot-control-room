@@ -2,8 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Json } from "@/integrations/supabase/types";
 
 import { requireAccess } from "./access";
+import { activityStateSchema, type ActivityState } from "./bot-activity";
+import { RENAME_WINDOW_MS, channelAbilities, channelNameFor, channelNameProblem, renameWaitMinutes, type ChannelChanges } from "./channels";
 import { ACTION_TIMEOUT_MS } from "./panels";
 import {
   MAX_WAITING_TOOLS,
@@ -13,6 +16,7 @@ import {
   emojiSlots,
   imageFilterSummarySchema,
   isToolKind,
+  requestLabel,
   toolRequestSchema,
   type BlockedImage,
   type EmojiInfo,
@@ -20,13 +24,15 @@ import {
   type ToolKind,
 } from "./server-tools";
 import { moduleDocumentSchema } from "./settings-schema";
-import { guildInfoSchema, readStored } from "./sync-schema";
+import { channelSchema, guildInfoSchema, readStored } from "./sync-schema";
 
 export interface ToolAction {
   id: string;
   kind: ToolKind;
   /** The emoji or picture the request is about. */
   name: string;
+  /** The channel a channel change is about. */
+  target: string | null;
   status: string;
   message: string;
   createdAt: string;
@@ -74,11 +80,11 @@ export const getServerTools = createServerFn({ method: "GET" })
         .limit(120),
       supabase
         .from("bot_actions")
-        .select("id, kind, panel, status, message, created_at")
+        .select("id, kind, panel, channel_id, status, message, created_at")
         .eq("guild_id", data.server)
         .in("kind", [...TOOL_KINDS])
         .order("created_at", { ascending: false })
-        .limit(30),
+        .limit(60),
       supabase.from("module_settings").select("document").eq("module", "moderation").maybeSingle(),
       supabase.from("module_defaults").select("document").eq("module", "moderation").maybeSingle(),
     ]);
@@ -106,7 +112,7 @@ export const getServerTools = createServerFn({ method: "GET" })
       filterEnabled,
       actions: actions.data.flatMap((row) =>
         isToolKind(row.kind)
-          ? [{ id: row.id, kind: row.kind, name: row.panel ?? "", status: row.status, message: row.message, createdAt: row.created_at }]
+          ? [{ id: row.id, kind: row.kind, name: row.panel ?? "", target: row.channel_id, status: row.status, message: row.message, createdAt: row.created_at }]
           : [],
       ),
     };
@@ -123,11 +129,95 @@ export const requestTool = createServerFn({ method: "POST" })
     const refuse = (message: string) => ({ ok: false, message });
     const { request } = data;
 
-    const snapshot = await supabase.from("server_snapshots").select("emojis").eq("guild_id", data.server).maybeSingle();
+    const snapshot = await supabase.from("server_snapshots").select("emojis, channels").eq("guild_id", data.server).maybeSingle();
     if (snapshot.error) throw new Error("Could not check the server");
     if (!snapshot.data) return refuse("Your bot isn't in that server.");
 
-    if (request.kind === "emoji_add" || request.kind === "emoji_remove") {
+    let payload: Record<string, unknown>;
+    let channelId: string | null = null;
+    if (request.kind === "channel_update" || request.kind === "channel_create") {
+      const channels = readStored(z.array(channelSchema), snapshot.data.channels, []);
+      const isCategory = (id: string) => channels.some((channel) => channel.id === id && channel.kind === "category");
+      if (request.kind === "channel_create") {
+        const name = channelNameFor(request.type, request.name);
+        const problem = channelNameProblem(name);
+        if (problem) return refuse(problem);
+        const categoryId = request.type === "category" ? null : request.categoryId;
+        if (categoryId && !isCategory(categoryId)) return refuse("That category is no longer in the server.");
+        payload = { type: request.type, name, categoryId };
+      } else {
+        const channel = channels.find((item) => item.id === request.id);
+        if (!channel) return refuse("That channel is no longer in the server.");
+        if (!channel.editable) return refuse("Your bot isn't allowed to change that channel. Give its role Manage Channels there.");
+        const can = channelAbilities(channel.kind);
+        const asked = request.changes;
+        const changes: ChannelChanges = {};
+        if (asked.name !== undefined) {
+          const name = channelNameFor(channel.kind, asked.name);
+          const problem = channelNameProblem(name);
+          if (problem) return refuse(problem);
+          if (name !== channel.name) changes.name = name;
+        }
+        if (asked.topic !== undefined && can.topic && asked.topic !== channel.topic) changes.topic = asked.topic;
+        if (asked.slowMode !== undefined && can.slowMode && asked.slowMode !== channel.slowMode) changes.slowMode = asked.slowMode;
+        if (asked.ageRestricted !== undefined && can.ageRestricted && asked.ageRestricted !== channel.ageRestricted) {
+          changes.ageRestricted = asked.ageRestricted;
+        }
+        if (asked.userLimit !== undefined && can.userLimit && asked.userLimit !== channel.userLimit) changes.userLimit = asked.userLimit;
+        if (asked.categoryId !== undefined && can.category && asked.categoryId !== channel.parentId) {
+          if (asked.categoryId && !isCategory(asked.categoryId)) return refuse("That category is no longer in the server.");
+          changes.categoryId = asked.categoryId;
+        }
+        if (Object.keys(changes).length === 0) return refuse("Nothing changed — the channel already looks like that.");
+
+        if (changes.name !== undefined || changes.topic !== undefined) {
+          const earlier = await supabase
+            .from("bot_actions")
+            .select("payload, created_at")
+            .eq("guild_id", data.server)
+            .eq("channel_id", channel.id)
+            .eq("kind", "channel_update")
+            .in("status", ["pending", "sent", "done"])
+            .gt("created_at", new Date(Date.now() - RENAME_WINDOW_MS).toISOString());
+          if (earlier.error) throw new Error("Could not check earlier requests");
+          const times = earlier.data.flatMap((row) => {
+            const before = typeof row.payload === "object" && row.payload !== null && !Array.isArray(row.payload) ? row.payload["changes"] : null;
+            const renamed = typeof before === "object" && before !== null && !Array.isArray(before) && ("name" in before || "topic" in before);
+            return renamed ? [Date.parse(row.created_at)] : [];
+          });
+          const wait = renameWaitMinutes(times, Date.now());
+          if (wait !== null) {
+            return refuse(
+              `Discord lets a channel's name and topic change only twice every 10 minutes. Try #${channel.name} again in about ${wait} ${wait === 1 ? "minute" : "minutes"}.`,
+            );
+          }
+        }
+        channelId = channel.id;
+        payload = { id: channel.id, changes };
+      }
+    } else if (
+      request.kind === "activity_add" ||
+      request.kind === "activity_edit" ||
+      request.kind === "activity_remove" ||
+      request.kind === "activity_show" ||
+      request.kind === "activity_clear"
+    ) {
+      const stored = await supabase.from("bot_activity").select("state").eq("id", 1).maybeSingle();
+      if (stored.error) throw new Error("Could not check the bot's activities");
+      const state = stored.data ? activityStateSchema.safeParse(stored.data.state) : null;
+      if (!state?.success) return refuse("Your bot hasn't sent its activities yet. It needs the newest add-on file.");
+      if (!state.data.enabled) return refuse("Bot activity is switched off. Switch it on in the settings on this page first.");
+      const has = (id: string) => state.data.activities.some((activity) => activity.id === id);
+      if (request.kind === "activity_add" && state.data.activities.length >= state.data.limit) {
+        return refuse(`Your bot keeps at most ${state.data.limit} activities. Remove one before adding another.`);
+      }
+      if ((request.kind === "activity_edit" || request.kind === "activity_remove" || request.kind === "activity_show") && !has(request.id)) {
+        return refuse("That activity is no longer in the list.");
+      }
+      if (request.kind === "activity_clear" && state.data.activities.length === 0) return refuse("There are no activities to clear.");
+      const { kind: _kind, ...rest } = request;
+      payload = rest;
+    } else if (request.kind === "emoji_add" || request.kind === "emoji_remove") {
       const emojis = readStored(z.array(emojiSchema), snapshot.data.emojis, []);
       if (request.kind === "emoji_remove" && !emojis.some((emoji) => emoji.id === request.id)) {
         return refuse("That emoji is no longer in the server.");
@@ -135,18 +225,24 @@ export const requestTool = createServerFn({ method: "POST" })
       if (request.kind === "emoji_add" && emojis.some((emoji) => emoji.name.toLowerCase() === request.name.toLowerCase())) {
         return refuse(`This server already has an emoji called ${request.name}. Choose another name.`);
       }
-    } else if (request.kind !== "image_block") {
-      const known = await supabase
-        .from("blocked_images")
-        .select("starter, active")
-        .eq("guild_id", data.server)
-        .eq("image_id", request.id)
-        .maybeSingle();
-      if (known.error) throw new Error("Could not check the picture");
-      if (!known.data) return refuse("That picture is no longer in the list.");
-      if (request.kind === "image_restore" && (!known.data.starter || known.data.active)) {
-        return refuse("That picture is already being blocked.");
+      const { kind: _kind, ...rest } = request;
+      payload = rest;
+    } else {
+      if (request.kind !== "image_block") {
+        const known = await supabase
+          .from("blocked_images")
+          .select("starter, active")
+          .eq("guild_id", data.server)
+          .eq("image_id", request.id)
+          .maybeSingle();
+        if (known.error) throw new Error("Could not check the picture");
+        if (!known.data) return refuse("That picture is no longer in the list.");
+        if (request.kind === "image_restore" && (!known.data.starter || known.data.active)) {
+          return refuse("That picture is already being blocked.");
+        }
       }
+      const { kind: _kind, ...rest } = request;
+      payload = rest;
     }
 
     const waiting = await supabase
@@ -161,14 +257,36 @@ export const requestTool = createServerFn({ method: "POST" })
       return refuse("Your bot is still working on earlier requests. Try again in a moment.");
     }
 
-    const { kind, ...payload } = request;
     const added = await supabase.from("bot_actions").insert({
-      kind,
+      kind: request.kind,
       guild_id: data.server,
-      panel: request.name.slice(0, 64),
-      payload,
+      channel_id: channelId,
+      panel: [...requestLabel(request)].slice(0, 60).join(""),
+      payload: payload as NonNullable<Json>,
       requested_by: userId,
     });
     if (added.error) throw new Error("Could not send that to the bot");
     return { ok: true, message: "" };
+  });
+
+export interface BotActivityView {
+  /** False until a bot with a new enough add-on has reported its activities. */
+  known: boolean;
+  state: ActivityState;
+  syncedAt: string | null;
+}
+
+export const getBotActivity = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<BotActivityView> => {
+    const { supabase, userId } = context;
+    await requireAccess(supabase, userId, "viewer");
+    const stored = await supabase.from("bot_activity").select("state, synced_at").eq("id", 1).maybeSingle();
+    if (stored.error) throw new Error("Could not load the bot's activities");
+    const parsed = stored.data ? activityStateSchema.safeParse(stored.data.state) : null;
+    return {
+      known: Boolean(parsed?.success),
+      state: parsed?.success ? parsed.data : activityStateSchema.parse({}),
+      syncedAt: stored.data?.synced_at ?? null,
+    };
   });

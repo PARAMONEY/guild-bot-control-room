@@ -7,3 +7,6 @@
 - [ ] Try emojis and blocked pictures once against the real bot and Discord: the practice run used the bot's own picture filter but a stand-in for Discord's emoji list. Waits on the real bot being online with add-on 2.3.0.
 - [ ] The user asked to have the Discord bot run for them. It cannot run in this project; it needs the user's own host. Explain the steps to start it with the add-on; waits on the user's host.
 - [ ] Draw one welcome card preview with the real bot: the practice run used the bot's own renderer with a stand-in drawing library. Waits on the real bot being online with add-on 2.4.0.
+- [ ] The user reports the Honey Pot page is not working: find out what fails there and fix it.
+- [ ] Channel editor: rename channels and categories with emojis, topic, slow mode, moving, creating; done by the bot.
+- [ ] Bot activity page: the rotating activities the bot shows, as in the original dashboard.

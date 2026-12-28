@@ -1,10 +1,26 @@
 import { z } from "zod";
 
+import { activityRequestSchemas } from "./bot-activity";
+import { channelCreateSchema, channelUpdateSchema } from "./channels";
+
 // Emojis and the Scam Blocker's blocked pictures: things the bot changes in a
 // server when the dashboard asks. Shared by the pages, the server functions and
 // the endpoints the bot add-on calls.
 
-export const TOOL_KINDS = ["emoji_add", "emoji_remove", "image_block", "image_unblock", "image_restore"] as const;
+export const TOOL_KINDS = [
+  "emoji_add",
+  "emoji_remove",
+  "image_block",
+  "image_unblock",
+  "image_restore",
+  "channel_update",
+  "channel_create",
+  "activity_add",
+  "activity_edit",
+  "activity_remove",
+  "activity_show",
+  "activity_clear",
+] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export const isToolKind = (value: string): value is ToolKind => (TOOL_KINDS as readonly string[]).includes(value);
 
@@ -82,11 +98,23 @@ export const toolRequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("image_block"), name: z.string().trim().min(1).max(80), image: blockPictureSchema }),
   z.object({ kind: z.literal("image_unblock"), id: z.string().min(1).max(64), name: z.string().max(80) }),
   z.object({ kind: z.literal("image_restore"), id: z.string().min(1).max(64), name: z.string().max(80) }),
+  channelUpdateSchema,
+  channelCreateSchema,
+  ...activityRequestSchemas,
 ]);
 export type ToolRequest = z.infer<typeof toolRequestSchema>;
 
 /** At most this many requests may wait for the bot per server, so a slip never floods it. */
-export const MAX_WAITING_TOOLS = 10;
+export const MAX_WAITING_TOOLS = 25;
+/** The bot is handed this many requests at a time; the rest wait for its next visit. */
+export const ACTIONS_PER_POLL = 20;
+
+/** The name a request is listed under. */
+export function requestLabel(request: ToolRequest): string {
+  if (request.kind === "activity_clear") return "All activities";
+  if (request.kind === "activity_add" || request.kind === "activity_edit") return request.text;
+  return request.name;
+}
 
 export const TOOL_LABELS: Record<ToolKind, string> = {
   emoji_add: "Add emoji",
@@ -94,4 +122,11 @@ export const TOOL_LABELS: Record<ToolKind, string> = {
   image_block: "Block picture",
   image_unblock: "Unblock picture",
   image_restore: "Block picture again",
+  channel_update: "Change channel",
+  channel_create: "Create channel",
+  activity_add: "Add activity",
+  activity_edit: "Change activity",
+  activity_remove: "Remove activity",
+  activity_show: "Show activity now",
+  activity_clear: "Clear activities",
 };
