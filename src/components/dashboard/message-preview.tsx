@@ -1,4 +1,4 @@
-import { Image as ImageIcon } from "lucide-react";
+import { ChevronDown, Image as ImageIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import type { JsonObject, JsonValue } from "@/lib/settings-schema";
@@ -94,8 +94,18 @@ function Picture({ url, className }: { url: string; className: string }) {
 }
 
 function mediaUrl(value: JsonValue | undefined): string {
-  return isObject(value) ? text(isObject(value["Media"]) ? value["Media"]["Url"] : undefined) : "";
+  if (!isObject(value) || !isObject(value["Media"])) return "";
+  // The bot's files write URL; older designs used Url.
+  return text(value["Media"]["URL"]) || text(value["Media"]["Url"]) || text(value["Media"]["url"]);
 }
+
+/** Discord's four button colours, in this dashboard's own palette. */
+const BUTTON_STYLES: Record<string, string> = {
+  primary: "bg-info text-background",
+  success: "bg-success text-background",
+  danger: "bg-destructive text-destructive-foreground",
+  secondary: "bg-secondary text-secondary-foreground",
+};
 
 function Component({ value }: { value: JsonObject }) {
   const type = text(value["Type"]);
@@ -153,9 +163,36 @@ function Component({ value }: { value: JsonObject }) {
   if (type === "button") {
     const label = [text(value["Emoji"]), text(value["Label"])].filter(Boolean).join(" ");
     return (
-      <span className="inline-flex max-w-full items-center rounded-md bg-secondary px-3 py-1.5 text-sm font-medium">
+      <span
+        className={`inline-flex max-w-full items-center rounded-md px-3 py-1.5 text-sm font-medium ${BUTTON_STYLES[text(value["Style"]).toLowerCase()] ?? BUTTON_STYLES["secondary"]}`}
+      >
         <span className="truncate">{label || "Button"}</span>
       </span>
+    );
+  }
+  if (type === "string_select") {
+    const options = list(value["Options"]);
+    return (
+      <div className="w-full min-w-0 space-y-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background/70 px-3 py-2 text-sm text-muted-foreground">
+          <span className="truncate">{text(value["Placeholder"]) || "Make a selection"}</span>
+          <ChevronDown className="size-4 shrink-0" />
+        </div>
+        {options.length > 0 ? (
+          <ul className="divide-y divide-border rounded-md border border-border bg-background/40 text-sm">
+            {options.map((option, index) => (
+              <li key={index} className="min-w-0 px-3 py-1.5">
+                <p className="truncate font-medium">
+                  {[text(option["Emoji"]), text(option["Label"])].filter(Boolean).join(" ")}
+                </p>
+                {text(option["Description"]) ? (
+                  <p className="truncate text-xs text-muted-foreground">{text(option["Description"])}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     );
   }
   return null;
@@ -171,7 +208,7 @@ function Components({ items }: { items: JsonValue | undefined }) {
   );
 }
 
-/** Roughly how a message design looks in Discord. Words in blue are filled in by the bot. */
+/** Roughly how a message design looks in Discord. Highlighted words are filled in by the bot. */
 export function MessagePreview({ value }: { value: JsonObject }) {
   return (
     <div className="my-2 rounded-lg border border-dashed border-border p-3">
@@ -179,7 +216,7 @@ export function MessagePreview({ value }: { value: JsonObject }) {
       <div className="space-y-2">
         <Components items={value["Components"]} />
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Words in blue are filled in by your bot when it sends the message.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Highlighted words are filled in by your bot when it sends the message.</p>
     </div>
   );
 }

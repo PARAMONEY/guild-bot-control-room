@@ -42,3 +42,4 @@ use the editor.
 - Invited people are stored by email in `team_invites` and get their role through database functions (`grant_team_access`, `claim_team_access`), never by writing `user_roles` from app code. Why: only those functions can match an email to an account safely.
 - Per-server statistics, channels and roles arrive in the sync payload and live on `server_snapshots`; counts over `command_events` are done in the database (`command_usage`). Why: the event table grows without limit.
 - Dark-only theme: colour tokens are defined once for `:root, .dark` in `src/styles.css`.
+- Anything the dashboard wants the bot to do in Discord (posting panels) is a row in `bot_actions`; the add-on claims waiting rows on its settings poll, runs them through the bot's own module managers and reports the outcome. Only add-on versions that send `actions: true` are handed rows. Why: the dashboard cannot reach Discord, and older add-ons would swallow requests.

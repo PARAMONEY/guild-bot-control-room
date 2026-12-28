@@ -29,6 +29,13 @@
       "when": 1798429224331,
       "tag": "0003_team_access_and_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798431017526,
+      "tag": "0004_bot_actions",
+      "breakpoints": true
     }
   ]
 }

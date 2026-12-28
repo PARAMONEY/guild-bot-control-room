@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { authenticateBot } from "@/lib/bot-auth.server";
+import { ACTION_TIMEOUT_MS } from "@/lib/panels";
 import { settingsPollSchema } from "@/lib/settings-schema";
 
 // The bot add-on asks here, a few times a minute, whether anything changed in the
@@ -30,6 +31,39 @@ export const Route = createFileRoute("/api/public/bot/settings")({
           if (saved.error) return Response.json({ error: "Could not save" }, { status: 500 });
         }
 
+        // What the bot did with the panels it was asked to post.
+        for (const result of parsed.data.actionResults) {
+          const updated = await supabaseAdmin
+            .from("bot_actions")
+            .update({
+              status: result.ok ? "done" : "failed",
+              message: result.message,
+              finished_at: new Date().toISOString(),
+            })
+            .eq("id", result.id)
+            .eq("status", "sent");
+          if (updated.error) return Response.json({ error: "Could not save" }, { status: 500 });
+        }
+
+        // Hand each waiting request to the bot once; stale ones are left to expire.
+        let actions: { id: string; kind: string; guildId: string; channelId: string | null; panel: string | null }[] = [];
+        if (parsed.data.actions) {
+          const claimed = await supabaseAdmin
+            .from("bot_actions")
+            .update({ status: "sent" })
+            .eq("status", "pending")
+            .gt("created_at", new Date(Date.now() - ACTION_TIMEOUT_MS).toISOString())
+            .select("id, kind, guild_id, channel_id, panel");
+          if (claimed.error) return Response.json({ error: "Server error" }, { status: 500 });
+          actions = claimed.data.map((row) => ({
+            id: row.id,
+            kind: row.kind,
+            guildId: row.guild_id,
+            channelId: row.channel_id,
+            panel: row.panel,
+          }));
+        }
+
         const current = await supabaseAdmin
           .from("bot_settings")
           .select("revision, branding, nickname, disabled_commands")
@@ -37,7 +71,7 @@ export const Route = createFileRoute("/api/public/bot/settings")({
           .single();
         if (current.error) return Response.json({ error: "Server error" }, { status: 500 });
         if (current.data.revision === parsed.data.revision) {
-          return Response.json({ revision: current.data.revision, changed: false });
+          return Response.json({ revision: current.data.revision, changed: false, actions });
         }
 
         const [modules, images] = await Promise.all([
@@ -53,6 +87,7 @@ export const Route = createFileRoute("/api/public/bot/settings")({
         return Response.json({
           revision: current.data.revision,
           changed: true,
+          actions,
           settings: {
             branding: current.data.branding,
             nickname: current.data.nickname,

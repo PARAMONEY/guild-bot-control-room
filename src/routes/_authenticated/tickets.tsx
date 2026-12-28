@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Ticket as TicketIcon } from "lucide-react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { Send, Ticket as TicketIcon } from "lucide-react";
 
 import {
   ConnectPrompt,
@@ -13,6 +13,7 @@ import {
   type Column,
   type Tone,
 } from "@/components/dashboard/ui";
+import { Button } from "@/components/ui/button";
 import { useDashboard } from "@/lib/dashboard-queries";
 import type { Ticket } from "@/lib/sync-schema";
 
@@ -52,10 +53,22 @@ const columns: Column<Ticket>[] = [
 
 function TicketsPage() {
   const { snapshot } = useDashboard();
+  const { server } = Route.useSearch();
   const rows = snapshot?.tickets ?? [];
   return (
     <>
-      <PageHeader title="Tickets" description="The 100 most recent support tickets." />
+      <PageHeader
+        title="Tickets"
+        description="The 100 most recent support tickets."
+        action={
+          <Button asChild variant="outline">
+            <Link to="/panels" search={server ? { server } : {}}>
+              <Send />
+              Ticket panels
+            </Link>
+          </Button>
+        }
+      />
       {!snapshot ? <ConnectPrompt /> : null}
       <Panel className="overflow-hidden">
           {rows.length === 0 ? (

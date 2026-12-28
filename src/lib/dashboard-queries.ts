@@ -4,6 +4,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { allows } from "./access";
 import { getAnalytics } from "./analytics.functions";
 import { getBrandImages, getCustomization, getModule, getSearchIndex } from "./customize.functions";
+import { getPanels } from "./panels.functions";
 import { getTeam } from "./team.functions";
 import { getDashboard } from "./dashboard.functions";
 
@@ -18,7 +19,7 @@ const authedRoute = getRouteApi("/_authenticated");
 
 export function useDashboard() {
   const { server } = authedRoute.useSearch();
-  return useSuspenseQuery(dashboardQuery(server)).data;
+  return useSuspenseQuery(dashboardQuery(typeof server === "string" ? server : undefined)).data;
 }
 
 export const customizationQuery = queryOptions({
@@ -69,3 +70,9 @@ export const teamQuery = queryOptions({
   queryKey: ["team"],
   queryFn: () => getTeam(),
 });
+
+export const panelsQuery = (server: string | null) =>
+  queryOptions({
+    queryKey: ["panels", server],
+    queryFn: () => getPanels({ data: { server } }),
+  });

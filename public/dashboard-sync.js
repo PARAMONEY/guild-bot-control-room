@@ -9,7 +9,9 @@
  *    role names) about once a minute;
  *  - picks up what you change in the dashboard (name, avatar, banner, about text,
  *    status, nickname, brand colour, command switches and module settings) within
- *    about 15 seconds and applies it, then reports back whether it worked.
+ *    about 15 seconds and applies it, then reports back whether it worked;
+ *  - posts the ticket panels, the verification panel and the Honey Pot warning when
+ *    you ask for it on the dashboard's "Panels" page.
  *
  * Module settings are checked by the bot's own settings checker before they are used;
  * settings it rejects are never applied. The bot's files on disk are not modified.
@@ -296,7 +298,7 @@ async function guildSummary(client, guild, db) {
 
 module.exports = {
   name: 'dashboard-sync',
-  version: '2.1.0',
+  version: '2.2.0',
   description: 'Connects the bot to the web dashboard',
 
   create(context) {
@@ -322,6 +324,9 @@ module.exports = {
 
     const queuedEvents = [];
     let pendingReports = [];
+    let pendingResults = [];
+    let modules = context.modules || null;
+    let hostConfiguration = null;
     let compiled = new Map();
     let disabledCommands = new Set();
     let registry = null;
@@ -526,26 +531,124 @@ module.exports = {
       try { useSavedSettings(state.settings); } catch (error) { console.warn(`${TAG} Saved settings were skipped: ${error.message}`); }
     }
 
+    // ---- panels ----------------------------------------------------------
+
+    const HONEYPOT_PROBLEMS = {
+      HONEYPOT_DISABLED: 'Honey Pot is switched off.',
+      HONEYPOT_CHANNELS: 'A Honey Pot channel is missing or is not a channel the bot can post in.',
+      HONEYPOT_PERMISSIONS: 'The bot needs View Channel, Read Message History, Attach Files and Send Messages in every Honey Pot channel.',
+      HONEYPOT_BUSY: 'The bot is still posting the last warning. Try again in a moment.',
+      HONEYPOT_MESSAGE_OWNER: 'The saved warning message belongs to someone else. Delete it in Discord and post again.',
+      HONEYPOT_CHANGED: 'The Honey Pot settings changed while posting. Post again.',
+    };
+    const problem = (message) => Object.assign(new Error(message), { friendly: true });
+
+    function actionProblem(error) {
+      if (error?.friendly) return error.message;
+      if (HONEYPOT_PROBLEMS[error?.code]) return HONEYPOT_PROBLEMS[error.code];
+      if (error?.name === 'TicketError' || error?.name === 'VerificationError') return error.message;
+      if (Number(error?.code) === 50013 || Number(error?.code) === 50001 || error?.status === 403) {
+        return 'The bot is not allowed to post in that channel. Give it View Channel, Send Messages and Attach Files there.';
+      }
+      return `The bot could not post it: ${error?.message || 'unknown error'}`;
+    }
+
+    async function targetChannel(guild, channelId) {
+      const channel = guild.channels.cache.get(String(channelId))
+        || await guild.channels.fetch?.(String(channelId)).catch(() => null);
+      if (!channel || (channel.guildId && channel.guildId !== guild.id) || typeof channel.send !== 'function') {
+        throw problem('That channel no longer exists or is not a text channel.');
+      }
+      const permissions = guild.members?.me ? channel.permissionsFor?.(guild.members.me) : null;
+      if (permissions && !permissions.has(['ViewChannel', 'SendMessages'])) {
+        throw problem('The bot is not allowed to post in that channel. Give it View Channel and Send Messages there.');
+      }
+      return channel;
+    }
+
+    async function performAction(action, guild) {
+      if (action.kind === 'ticket_panel') {
+        const manager = modules?.tickets?.manager;
+        const views = botRequire('modules/Tickets/views');
+        if (!manager?.config || !views?.buildPanelView || !components?.sendComponentsV2) {
+          throw problem('This bot version cannot post ticket panels from the dashboard.');
+        }
+        const config = manager.config;
+        const name = String(action.panel || '');
+        if (!config.enabled) throw problem('The ticket system is switched off.');
+        if (!config.panels?.[name]) throw problem('That ticket panel is not set up in the bot.');
+        if (!Object.values(config.types || {}).some((type) => type.enabled && type.panel === name)) {
+          throw problem('That panel has no enabled ticket types.');
+        }
+        const channel = await targetChannel(guild, action.channelId);
+        await components.sendComponentsV2(channel, views.buildPanelView(config, name, manager.panelValues(guild)));
+        return `Posted in #${channel.name}`;
+      }
+      if (action.kind === 'verification_panel') {
+        const manager = modules?.verification?.manager;
+        if (typeof manager?.postPanel !== 'function') throw problem('This bot version cannot post the verification panel from the dashboard.');
+        const channel = await targetChannel(guild, action.channelId);
+        const { updated } = await manager.postPanel({ guild, channel });
+        return updated ? `Refreshed the panel in #${channel.name}` : `Posted in #${channel.name}`;
+      }
+      if (action.kind === 'honeypot_warning') {
+        const panels = modules?.moderation?.manager?.honeyPotPanels;
+        if (typeof panels?.post !== 'function') throw problem('This bot version cannot post the Honey Pot warning from the dashboard.');
+        const outcome = await panels.post({ guild });
+        if (!outcome.completed) throw problem('The warning could not be posted in any Honey Pot channel. Check the bot\'s permissions there.');
+        return outcome.failed
+          ? `Posted in ${outcome.completed} channel(s); ${outcome.failed} failed — check the bot's permissions there`
+          : `Posted in ${outcome.completed} channel(s)`;
+      }
+      throw problem('This add-on version does not know that request. Download the newest add-on file.');
+    }
+
+    async function runAction(action) {
+      const finish = (ok, message) => ({ id: String(action?.id), ok, message: clip(message, 400) });
+      try {
+        const guild = client.guilds.cache.get(String(action.guildId));
+        if (!guild) return finish(false, 'The bot is not in that server.');
+        // Post with the settings of that server, like a command used there would.
+        const work = () => performAction(action, guild);
+        const message = typeof hostConfiguration?.run === 'function' ? await hostConfiguration.run(guild.id, work) : await work();
+        return finish(true, message);
+      } catch (error) {
+        return finish(false, actionProblem(error));
+      }
+    }
+
     async function pollSettings() {
       if (!settings() || !client?.user) return;
       const reports = pendingReports;
+      const results = pendingResults;
       pendingReports = [];
+      pendingResults = [];
       let answer;
-      try { answer = await post('/api/public/bot/settings', { revision: state.revision, reports }); }
-      catch (error) { pendingReports = [...reports, ...pendingReports].slice(-60); throw error; }
+      try { answer = await post('/api/public/bot/settings', { revision: state.revision, reports, actions: true, actionResults: results }); }
+      catch (error) {
+        pendingReports = [...reports, ...pendingReports].slice(-60);
+        pendingResults = [...results, ...pendingResults].slice(-20);
+        throw error;
+      }
 
-      if (!answer.changed) {
+      let outcome = [];
+      if (answer.changed) {
+        state.revision = answer.revision;
+        state.settings = answer.settings;
+        saveState();
+        outcome = useSavedSettings(answer.settings);
+        outcome.push(await applyBranding(answer.settings));
+      } else {
         await keepPresence(state.settings?.branding);
         await keepNickname(state.settings);
-        return;
       }
-      state.revision = answer.revision;
-      state.settings = answer.settings;
-      saveState();
-      const results = useSavedSettings(answer.settings);
-      results.push(await applyBranding(answer.settings));
-      try { await post('/api/public/bot/settings', { revision: state.revision, reports: results }); }
-      catch { pendingReports = results; }
+
+      // Panels are posted after new settings are in use, so they show the saved design.
+      const done = [];
+      for (const action of Array.isArray(answer.actions) ? answer.actions.slice(0, 20) : []) done.push(await runAction(action));
+      if (!outcome.length && !done.length) return;
+      try { await post('/api/public/bot/settings', { revision: state.revision, reports: outcome, actions: false, actionResults: done }); }
+      catch { pendingReports = outcome; pendingResults = done; }
     }
 
     // ---- summary ---------------------------------------------------------
@@ -638,7 +741,9 @@ module.exports = {
         commandManagement,
       } : {}),
 
-      async start() {
+      async start(started = {}) {
+        modules = started.modules || modules;
+        hostConfiguration = started.configuration || null;
         if (!settings()) {
           console.warn(`${TAG} DASHBOARD_SYNC_URL and DASHBOARD_SYNC_TOKEN are not set in .env; the dashboard is not connected.`);
           return;
@@ -656,7 +761,7 @@ module.exports = {
       },
 
       // Exposed for testing.
-      _internals: { sync, guildAnalytics, pollSettings, onInteraction, queuedEvents, get compiled() { return compiled; } },
+      _internals: { sync, guildAnalytics, pollSettings, runAction, onInteraction, queuedEvents, get compiled() { return compiled; } },
     };
   },
 };

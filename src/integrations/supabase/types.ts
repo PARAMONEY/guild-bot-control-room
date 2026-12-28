@@ -36,6 +36,46 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_actions: {
+        Row: {
+          channel_id: string | null
+          created_at: string
+          finished_at: string | null
+          guild_id: string
+          id: string
+          kind: string
+          message: string
+          panel: string | null
+          requested_by: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_id?: string | null
+          created_at?: string
+          finished_at?: string | null
+          guild_id: string
+          id?: string
+          kind: string
+          message?: string
+          panel?: string | null
+          requested_by?: string
+          status?: string
+        }
+        Update: {
+          channel_id?: string | null
+          created_at?: string
+          finished_at?: string | null
+          guild_id?: string
+          id?: string
+          kind?: string
+          message?: string
+          panel?: string | null
+          requested_by?: string
+          status?: string
+        }
+        Relationships: []
+      }
       bot_connections: {
         Row: {
           created_at: string

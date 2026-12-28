@@ -2,9 +2,12 @@ import { ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { PART_LABELS, isPartKind, isPartList, newPart, partChoices, partText, type PartKind } from "@/lib/message-parts";
 import type { JsonObject, JsonValue } from "@/lib/settings-schema";
 import { humanize, pickerKind } from "@/lib/settings-tools";
 import { cn } from "@/lib/utils";
@@ -205,6 +208,12 @@ function ObjectListField({
   onChange: Change;
 }) {
   const source = value.at(-1) ?? template;
+  // Parts of a message are picked from a list, so only kinds the bot knows can be added.
+  const parts = isPartList(label, value);
+  const titleOf = (item: JsonValue, index: number) => {
+    const kind = parts && isObject(item) && typeof item["Type"] === "string" ? item["Type"].toLowerCase() : "";
+    return isPartKind(kind) ? `${index + 1}. ${PART_LABELS[kind]}` : itemTitle(item, index);
+  };
   return (
     <div className="py-2">
       <Section title={label} hint={`${value.length} ${value.length === 1 ? "item" : "items"}`}>
@@ -213,14 +222,14 @@ function ObjectListField({
             {value.map((item, index) => (
               <Section
                 key={index}
-                title={itemTitle(item, index)}
+                title={titleOf(item, index)}
                 actions={
                   <div className="flex shrink-0">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label={`Duplicate ${itemTitle(item, index)}`}
+                      aria-label={`Duplicate ${titleOf(item, index)}`}
                       onClick={() => onChange([...value.slice(0, index + 1), structuredClone(item), ...value.slice(index + 1)])}
                     >
                       <Copy />
@@ -229,7 +238,7 @@ function ObjectListField({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label={`Remove ${itemTitle(item, index)}`}
+                      aria-label={`Remove ${titleOf(item, index)}`}
                       onClick={() => onChange(value.filter((_, i) => i !== index))}
                     >
                       <Trash2 />
@@ -243,12 +252,29 @@ function ObjectListField({
                     value={item}
                     template={undefined}
                     bare
+                    part={parts}
                     onChange={(next) => onChange(value.map((old, i) => (i === index ? next : old)))}
                   />
                 )}
               </Section>
             ))}
-            {source !== undefined ? (
+            {parts ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="sm">
+                    <Plus />
+                    Add part
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {partChoices(value.filter(isObject)).map((kind) => (
+                    <DropdownMenuItem key={kind} onSelect={() => onChange([...value, newPart(kind)])}>
+                      {PART_LABELS[kind]}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : source !== undefined ? (
               <Button type="button" variant="outline" size="sm" onClick={() => onChange([...value, structuredClone(source)])}>
                 <Plus />
                 Add item
@@ -261,11 +287,58 @@ function ObjectListField({
   );
 }
 
-function ObjectFields({ value, template, onChange }: { value: JsonObject; template: JsonObject | undefined; onChange: Change }) {
+/** Parts the bot adds or places itself; shown, never picked. */
+const FIXED_PARTS = new Set(["action_row", "button", "string_select", "thumbnail", "file"]);
+
+function PartKindField({ value, onChange }: { value: JsonObject; onChange: Change }) {
+  const current = typeof value["Type"] === "string" ? value["Type"].toLowerCase() : "";
+  const known = isPartKind(current);
+  return (
+    <Row label="Kind of part" stacked>
+      <Select
+        value={known ? current : ""}
+        onValueChange={(kind) => {
+          if (isPartKind(kind) && kind !== current) onChange(newPart(kind, partText(value)));
+        }}
+      >
+        <SelectTrigger aria-label="Kind of part">
+          <SelectValue placeholder="Choose what this part is" />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(PART_LABELS) as PartKind[]).map((kind) => (
+            <SelectItem key={kind} value={kind}>
+              {PART_LABELS[kind]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {known ? null : (
+        <p className="text-sm text-destructive">
+          Your bot doesn't know the part “{String(value["Type"] ?? "")}” and would refuse this message. Choose a kind above.
+        </p>
+      )}
+    </Row>
+  );
+}
+
+function ObjectFields({
+  value,
+  template,
+  part,
+  onChange,
+}: {
+  value: JsonObject;
+  template: JsonObject | undefined;
+  /** True when this object is one part of a message. */
+  part?: boolean;
+  onChange: Change;
+}) {
+  const pickKind = part && !FIXED_PARTS.has(String(value["Type"] ?? "").toLowerCase());
   return (
     <div className="divide-y divide-border/60">
       {isMessageDesign(value) ? <MessagePreview value={value} /> : null}
-      {Object.entries(value).map(([key, child]) => (
+      {pickKind ? <PartKindField value={value} onChange={onChange} /> : null}
+      {Object.entries(value).filter(([key]) => !(pickKind && key === "Type")).map(([key, child]) => (
         <Field
           key={key}
           label={humanize(key)}
@@ -283,10 +356,13 @@ function Field({
   value,
   template,
   bare,
+  part,
   onChange,
 }: {
   label: string;
   value: JsonValue;
+  /** True for one part of a message, whose kind is picked rather than typed. */
+  part?: boolean;
   /** The same setting in the bot's standard settings, used as a pattern for new list items. */
   template: JsonValue | undefined;
   /** Render an object's fields directly, without its own collapsible header. */
@@ -322,7 +398,9 @@ function Field({
     }
     return <ObjectListField label={label} value={value} template={pattern} onChange={onChange} />;
   }
-  const fields = <ObjectFields value={value} template={isObject(template) ? template : undefined} onChange={onChange} />;
+  const fields = (
+    <ObjectFields value={value} template={isObject(template) ? template : undefined} {...(part ? { part } : {})} onChange={onChange} />
+  );
   if (bare) return fields;
   return (
     <div className="py-2">

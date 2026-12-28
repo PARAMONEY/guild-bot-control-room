@@ -21,6 +21,7 @@ import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedGiveawaysRouteImport } from './routes/_authenticated/giveaways'
 import { Route as AuthenticatedLeaderboardRouteImport } from './routes/_authenticated/leaderboard'
 import { Route as AuthenticatedOverviewRouteImport } from './routes/_authenticated/overview'
+import { Route as AuthenticatedPanelsRouteImport } from './routes/_authenticated/panels'
 import { Route as AuthenticatedSuggestionsRouteImport } from './routes/_authenticated/suggestions'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedTicketsRouteImport } from './routes/_authenticated/tickets'
@@ -90,6 +91,11 @@ const AuthenticatedOverviewRoute = AuthenticatedOverviewRouteImport.update({
   path: '/overview',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedPanelsRoute = AuthenticatedPanelsRouteImport.update({
+  id: '/panels',
+  path: '/panels',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSuggestionsRoute =
   AuthenticatedSuggestionsRouteImport.update({
     id: '/suggestions',
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/giveaways': typeof AuthenticatedGiveawaysRoute
   '/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/overview': typeof AuthenticatedOverviewRoute
+  '/panels': typeof AuthenticatedPanelsRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/tickets': typeof AuthenticatedTicketsRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/giveaways': typeof AuthenticatedGiveawaysRoute
   '/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/overview': typeof AuthenticatedOverviewRoute
+  '/panels': typeof AuthenticatedPanelsRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/tickets': typeof AuthenticatedTicketsRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/_authenticated/giveaways': typeof AuthenticatedGiveawaysRoute
   '/_authenticated/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/_authenticated/overview': typeof AuthenticatedOverviewRoute
+  '/_authenticated/panels': typeof AuthenticatedPanelsRoute
   '/_authenticated/suggestions': typeof AuthenticatedSuggestionsRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/tickets': typeof AuthenticatedTicketsRoute
@@ -213,6 +222,7 @@ export interface FileRouteTypes {
     | '/giveaways'
     | '/leaderboard'
     | '/overview'
+    | '/panels'
     | '/suggestions'
     | '/team'
     | '/tickets'
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
     | '/giveaways'
     | '/leaderboard'
     | '/overview'
+    | '/panels'
     | '/suggestions'
     | '/team'
     | '/tickets'
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
     | '/_authenticated/giveaways'
     | '/_authenticated/leaderboard'
     | '/_authenticated/overview'
+    | '/_authenticated/panels'
     | '/_authenticated/suggestions'
     | '/_authenticated/team'
     | '/_authenticated/tickets'
@@ -361,6 +373,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOverviewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/panels': {
+      id: '/_authenticated/panels'
+      path: '/panels'
+      fullPath: '/panels'
+      preLoaderRoute: typeof AuthenticatedPanelsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/suggestions': {
       id: '/_authenticated/suggestions'
       path: '/suggestions'
@@ -430,6 +449,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedGiveawaysRoute: typeof AuthenticatedGiveawaysRoute
   AuthenticatedLeaderboardRoute: typeof AuthenticatedLeaderboardRoute
   AuthenticatedOverviewRoute: typeof AuthenticatedOverviewRoute
+  AuthenticatedPanelsRoute: typeof AuthenticatedPanelsRoute
   AuthenticatedSuggestionsRoute: typeof AuthenticatedSuggestionsRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedTicketsRoute: typeof AuthenticatedTicketsRoute
@@ -447,6 +467,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedGiveawaysRoute: AuthenticatedGiveawaysRoute,
   AuthenticatedLeaderboardRoute: AuthenticatedLeaderboardRoute,
   AuthenticatedOverviewRoute: AuthenticatedOverviewRoute,
+  AuthenticatedPanelsRoute: AuthenticatedPanelsRoute,
   AuthenticatedSuggestionsRoute: AuthenticatedSuggestionsRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedTicketsRoute: AuthenticatedTicketsRoute,

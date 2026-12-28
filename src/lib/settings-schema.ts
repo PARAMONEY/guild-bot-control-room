@@ -80,9 +80,19 @@ export const applyReportSchema = z.object({
   issues: z.array(z.string().max(500)).max(20).default([]),
 });
 
+/** The bot's answer to something the dashboard asked it to post. */
+export const actionResultSchema = z.object({
+  id: z.string().uuid(),
+  ok: z.boolean(),
+  message: z.string().max(500).default(""),
+});
+
 export const settingsPollSchema = z.object({
   revision: z.number().int().nullable().default(null),
   reports: z.array(applyReportSchema).max(60).default([]),
+  /** True when this add-on version can post panels and wants the waiting requests. */
+  actions: z.boolean().default(false),
+  actionResults: z.array(actionResultSchema).max(20).default([]),
 });
 
 export const moduleDefaultSchema = z.object({

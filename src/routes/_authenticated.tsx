@@ -17,6 +17,7 @@ import {
   LogOut,
   Palette,
   PlugZap,
+  Send,
   ShieldOff,
   SlidersHorizontal,
   TerminalSquare,
@@ -65,6 +66,7 @@ type NavPath =
   | "/team"
   | "/cases"
   | "/tickets"
+  | "/panels"
   | "/giveaways"
   | "/suggestions"
   | "/branding"
@@ -93,7 +95,13 @@ const navGroups: {
     ],
   },
   { label: "Moderation", items: [{ to: "/cases", title: "Moderation Cases", icon: Gavel }] },
-  { label: "Support", items: [{ to: "/tickets", title: "Tickets", icon: Ticket }] },
+  {
+    label: "Support",
+    items: [
+      { to: "/tickets", title: "Tickets", icon: Ticket },
+      { to: "/panels", title: "Panels", icon: Send },
+    ],
+  },
   {
     label: "Community",
     items: [
@@ -117,7 +125,8 @@ export const Route = createFileRoute("/_authenticated")({
     const server = search["server"];
     return typeof server === "string" && /^\d{1,32}$/.test(server) ? { server } : {};
   },
-  loaderDeps: ({ search }) => ({ server: search.server }),
+  // A hand-typed ?server=123 arrives as a number and slips past the check above.
+  loaderDeps: ({ search }) => ({ server: typeof search.server === "string" ? search.server : undefined }),
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/auth" });
