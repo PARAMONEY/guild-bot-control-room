@@ -179,6 +179,26 @@ function roleList(guild) {
     }));
 }
 
+function emojiList(guild) {
+  return [...(guild.emojis?.cache?.values() || [])]
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    .slice(0, 600)
+    .map((emoji) => ({
+      id: String(emoji.id),
+      name: clip(emoji.name, 32),
+      animated: emoji.animated === true,
+      url: clip(emoji.imageURL?.({ size: 64 }) || emoji.url || `https://cdn.discordapp.com/emojis/${emoji.id}.${emoji.animated ? 'gif' : 'png'}?size=64`, 300),
+    }));
+}
+
+/** Turns a picture sent as text back into the file it was. */
+function pictureBuffer(value, maxBytes) {
+  const match = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(typeof value === 'string' ? value : '');
+  if (!match) return null;
+  const data = Buffer.from(match[1], 'base64');
+  return data.length > 0 && data.length <= maxBytes ? data : null;
+}
+
 function userLookup(client, guild) {
   const find = (id) => guild.members.cache.get(id)?.user || client.users.cache.get(id) || null;
   return {
@@ -245,6 +265,7 @@ async function guildSummary(client, guild, db) {
     analytics,
     channels: channelList(guild),
     roles: roleList(guild),
+    emojis: emojiList(guild),
     leaderboard: levels.map((row) => ({
       userId: clip(row.userId, 32),
       username: clip(users.name(row.userId), 100),
@@ -298,7 +319,7 @@ async function guildSummary(client, guild, db) {
 
 module.exports = {
   name: 'dashboard-sync',
-  version: '2.2.0',
+  version: '2.3.0',
   description: 'Connects the bot to the web dashboard',
 
   create(context) {
@@ -547,10 +568,13 @@ module.exports = {
       if (error?.friendly) return error.message;
       if (HONEYPOT_PROBLEMS[error?.code]) return HONEYPOT_PROBLEMS[error.code];
       if (error?.name === 'TicketError' || error?.name === 'VerificationError') return error.message;
+      if (Number(error?.code) === 30008 || Number(error?.code) === 30018) return 'This server has no free emoji places left. Remove an emoji or boost the server.';
+      if (Number(error?.code) === 50045 || Number(error?.code) === 50138) return 'Discord says the picture is too large for an emoji. Use a smaller one.';
+      if (Number(error?.code) === 10014) return 'That emoji is no longer in the server.';
       if (Number(error?.code) === 50013 || Number(error?.code) === 50001 || error?.status === 403) {
         return 'The bot is not allowed to post in that channel. Give it View Channel, Send Messages and Attach Files there.';
       }
-      return `The bot could not post it: ${error?.message || 'unknown error'}`;
+      return `The bot could not do that: ${error?.message || 'unknown error'}`;
     }
 
     async function targetChannel(guild, channelId) {
@@ -600,7 +624,106 @@ module.exports = {
           ? `Posted in ${outcome.completed} channel(s); ${outcome.failed} failed — check the bot's permissions there`
           : `Posted in ${outcome.completed} channel(s)`;
       }
+      const details = action.payload && typeof action.payload === 'object' ? action.payload : {};
+      if (String(action.kind).startsWith('image_')) return changePictures(action, guild, details);
+      if (action.kind === 'emoji_add' || action.kind === 'emoji_remove') {
+        const NEEDS = 'The bot needs the "Manage Expressions" permission in your server to change emojis.';
+        const me = guild.members?.me;
+        let allowed = true;
+        // Older discord.js versions know this permission under its former name.
+        try { allowed = me?.permissions?.has ? me.permissions.has('ManageGuildExpressions') : true; }
+        catch { try { allowed = me.permissions.has('ManageEmojisAndStickers'); } catch { allowed = true; } }
+        if (!allowed) throw problem(NEEDS);
+        try { return await changeEmoji(action, guild, details); }
+        catch (error) {
+          if (Number(error?.code) === 50013 || Number(error?.code) === 50001) throw problem(NEEDS);
+          throw error;
+        }
+      }
       throw problem('This add-on version does not know that request. Download the newest add-on file.');
+    }
+
+    async function changeEmoji(action, guild, details) {
+      if (action.kind === 'emoji_add') {
+        const name = String(details.name || '');
+        const attachment = pictureBuffer(details.image, 256 * 1024);
+        if (!/^[A-Za-z0-9_]{2,32}$/.test(name) || !attachment) throw problem('The emoji needs a name and a picture under 256 KB.');
+        const emoji = await guild.emojis.create({ attachment, name, reason: 'Added from the dashboard' });
+        return `Added :${emoji?.name || name}:`;
+      }
+      const emoji = guild.emojis.cache.get(String(details.id)) || await guild.emojis.fetch?.(String(details.id)).catch(() => null);
+      if (!emoji) throw problem('That emoji is no longer in the server.');
+      await emoji.delete('Removed from the dashboard');
+      return `Removed :${emoji.name}:`;
+    }
+
+    async function changePictures(action, guild, details) {
+      if (action.kind === 'image_block' || action.kind === 'image_unblock' || action.kind === 'image_restore') {
+        const filter = modules?.moderation?.imageFilter;
+        if (typeof filter?.addBuffer !== 'function') throw problem('This bot version cannot manage blocked pictures from the dashboard.');
+        try {
+          if (action.kind === 'image_block') {
+            const data = pictureBuffer(details.image, 4 * 1024 * 1024);
+            if (!data) throw problem('The picture did not arrive in one piece. Upload it again.');
+            const entry = await filter.addBuffer(guild.id, data, String(client.user.id), String(details.name || 'Blocked picture'));
+            return filter.settings(guild.id)?.Enabled === false
+              ? `Saved "${entry.name}". Picture blocking is switched off, so nothing is deleted yet.`
+              : `Now blocking "${entry.name}"`;
+          }
+          const id = String(details.id || '');
+          if (action.kind === 'image_unblock') {
+            if (!await filter.remove(guild.id, id)) throw problem('That picture was not in the list any more.');
+            return 'No longer blocked';
+          }
+          if (!await filter.restore(guild.id, id)) throw problem('That picture is already being blocked.');
+          return 'Blocked again';
+        } catch (error) {
+          // The bot words these problems for people already; database trouble is not for them.
+          if (error?.friendly) throw error;
+          if (error?.name === 'MongoServerError' || error?.name === 'MongooseError' || error?.code === 'ECONNREFUSED') {
+            throw problem('The bot could not reach its database. Try again in a moment.');
+          }
+          throw problem(clip(String(error?.message || 'The bot could not use that picture.'), 300));
+        } finally {
+          await sendGallery(guild.id, true).catch(() => {});
+        }
+      }
+      throw problem('This add-on version does not know that request. Download the newest add-on file.');
+    }
+
+    // ---- blocked pictures ------------------------------------------------
+
+    const GALLERY_PAGES = 5;
+    const gallerySent = new Map();
+
+    /** Sends a server's blocked pictures when they differ from what the dashboard has. */
+    async function sendGallery(guildId, force = false) {
+      const filter = modules?.moderation?.imageFilter;
+      if (typeof filter?.gallery !== 'function') return false;
+      const work = async () => {
+        const first = await filter.gallery(guildId, 1);
+        const entries = [...first.entries];
+        for (let page = 2; page <= Math.min(first.pages, GALLERY_PAGES); page++) entries.push(...(await filter.gallery(guildId, page)).entries);
+        const signature = `${first.total}:${first.customCount}:${first.limit}:${first.maxImageSizeMB}:${entries.map((entry) => `${entry.id}${entry.active ? '+' : '-'}`).join(',')}`;
+        if (!force && gallerySent.get(guildId) === signature) return false;
+        await post('/api/public/bot/gallery', {
+          guildId: String(guildId),
+          total: number(first.total),
+          custom: number(first.customCount),
+          limit: number(first.limit),
+          maxImageSizeMB: number(first.maxImageSizeMB),
+          entries: entries.map((entry) => ({
+            id: clip(entry.id, 64),
+            name: clip(entry.name, 80),
+            starter: entry.starter === true,
+            active: entry.active !== false,
+            preview: typeof entry.preview === 'string' && entry.preview.length <= 40000 && !entry.preview.endsWith('null') ? entry.preview : '',
+          })),
+        });
+        gallerySent.set(guildId, signature);
+        return true;
+      };
+      return typeof hostConfiguration?.run === 'function' ? hostConfiguration.run(guildId, work) : work();
     }
 
     async function runAction(action) {
@@ -645,7 +768,10 @@ module.exports = {
 
       // Panels are posted after new settings are in use, so they show the saved design.
       const done = [];
-      for (const action of Array.isArray(answer.actions) ? answer.actions.slice(0, 20) : []) done.push(await runAction(action));
+      const asked = Array.isArray(answer.actions) ? answer.actions.slice(0, 20) : [];
+      for (const action of asked) done.push(await runAction(action));
+      // New and removed emojis should show on the dashboard without waiting a minute.
+      if (asked.some((action) => String(action?.kind).startsWith('emoji_'))) timers.push(setTimeout(() => { safeSync(); }, 1_500));
       if (!outcome.length && !done.length) return;
       try { await post('/api/public/bot/settings', { revision: state.revision, reports: outcome, actions: false, actionResults: done }); }
       catch { pendingReports = outcome; pendingResults = done; }
@@ -697,6 +823,10 @@ module.exports = {
       });
       queuedEvents.splice(0, events.length);
       if (defaults) { state.defaultsHash = defaultsHash; saveState(); }
+      for (const guild of guilds) {
+        try { await sendGallery(guild.id); }
+        catch (error) { console.warn(`${TAG} Could not send the blocked pictures of ${guild.name}: ${error.message}`); }
+      }
     }
 
     const guarded = (task) => async () => {
@@ -761,7 +891,7 @@ module.exports = {
       },
 
       // Exposed for testing.
-      _internals: { sync, guildAnalytics, pollSettings, runAction, onInteraction, queuedEvents, get compiled() { return compiled; } },
+      _internals: { sync, guildAnalytics, pollSettings, runAction, sendGallery, onInteraction, queuedEvents, get compiled() { return compiled; } },
     };
   },
 };

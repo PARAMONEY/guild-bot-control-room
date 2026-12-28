@@ -12,6 +12,7 @@ import {
   Bot,
   Gavel,
   Gift,
+  ImageOff,
   LayoutDashboard,
   Lightbulb,
   LogOut,
@@ -20,6 +21,7 @@ import {
   Send,
   ShieldOff,
   SlidersHorizontal,
+  Smile,
   TerminalSquare,
   Ticket,
   Trophy,
@@ -65,6 +67,8 @@ type NavPath =
   | "/analytics"
   | "/team"
   | "/cases"
+  | "/blocked-pictures"
+  | "/emojis"
   | "/tickets"
   | "/panels"
   | "/giveaways"
@@ -94,7 +98,13 @@ const navGroups: {
       { to: "/settings", title: "Module Settings", icon: SlidersHorizontal },
     ],
   },
-  { label: "Moderation", items: [{ to: "/cases", title: "Moderation Cases", icon: Gavel }] },
+  {
+    label: "Moderation",
+    items: [
+      { to: "/cases", title: "Moderation Cases", icon: Gavel },
+      { to: "/blocked-pictures", title: "Blocked pictures", icon: ImageOff },
+    ],
+  },
   {
     label: "Support",
     items: [
@@ -107,6 +117,7 @@ const navGroups: {
     items: [
       { to: "/giveaways", title: "Giveaways", icon: Gift },
       { to: "/suggestions", title: "Suggestions", icon: Lightbulb },
+      { to: "/emojis", title: "Emojis", icon: Smile },
     ],
   },
   {

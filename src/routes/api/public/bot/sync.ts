@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/public/bot/sync")({
 
         if (payload.guilds.length > 0) {
           const rows = payload.guilds.map((g) => {
-            const { leaderboard, cases, tickets, giveaways, suggestions, analytics, channels, roles, ...guild } = g;
+            const { leaderboard, cases, tickets, giveaways, suggestions, analytics, channels, roles, emojis, ...guild } = g;
             return {
               guild_id: g.id,
               bot: json(payload.bot),
@@ -37,6 +37,7 @@ export const Route = createFileRoute("/api/public/bot/sync")({
               analytics: json(analytics),
               channels: json(channels),
               roles: json(roles),
+              emojis: json(emojis),
               synced_at: now,
             };
           });

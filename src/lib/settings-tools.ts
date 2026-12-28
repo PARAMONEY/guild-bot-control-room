@@ -117,3 +117,13 @@ export function parseSettingsFile(text: string): { ok: true; file: SettingsFile 
   if (Object.keys(parsed.data.modules).length === 0) return { ok: false, message: "That file has no settings in it." };
   return { ok: true, file: parsed.data };
 }
+
+/** Moves one item of a list to another place; out-of-range moves leave the list as it was. */
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  if (item === undefined) return list;
+  next.splice(to, 0, item);
+  return next;
+}

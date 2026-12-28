@@ -6,6 +6,7 @@ import { getAnalytics } from "./analytics.functions";
 import { getBrandImages, getCustomization, getModule, getSearchIndex } from "./customize.functions";
 import { getPanels } from "./panels.functions";
 import { getTeam } from "./team.functions";
+import { getServerTools } from "./tools.functions";
 import { getDashboard } from "./dashboard.functions";
 
 export const dashboardQuery = (server: string | undefined) =>
@@ -75,4 +76,10 @@ export const panelsQuery = (server: string | null) =>
   queryOptions({
     queryKey: ["panels", server],
     queryFn: () => getPanels({ data: { server } }),
+  });
+
+export const serverToolsQuery = (server: string | null) =>
+  queryOptions({
+    queryKey: ["server-tools", server],
+    queryFn: () => getServerTools({ data: { server } }),
   });

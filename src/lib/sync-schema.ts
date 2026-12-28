@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { emojiSchema } from "./server-tools";
 import { moduleDefaultSchema } from "./settings-schema";
 
 // Shape of what the bot add-on sends, and of what the dashboard reads back.
@@ -133,6 +134,7 @@ export const guildPayloadSchema = guildInfoSchema.extend({
   analytics: analyticsSchema.default(EMPTY_ANALYTICS),
   channels: z.array(channelSchema).max(500).default([]),
   roles: z.array(roleSchema).max(250).default([]),
+  emojis: z.array(emojiSchema).max(600).default([]),
   leaderboard: z.array(leaderboardEntrySchema).max(100).default([]),
   cases: z.array(caseSchema).max(100).default([]),
   tickets: z.array(ticketSchema).max(100).default([]),

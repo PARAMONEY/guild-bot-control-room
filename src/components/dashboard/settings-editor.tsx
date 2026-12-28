@@ -1,4 +1,4 @@
-import { ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PART_LABELS, isPartKind, isPartList, newPart, partChoices, partText, type PartKind } from "@/lib/message-parts";
 import type { JsonObject, JsonValue } from "@/lib/settings-schema";
-import { humanize, pickerKind } from "@/lib/settings-tools";
+import { humanize, moveItem, pickerKind } from "@/lib/settings-tools";
 import { cn } from "@/lib/utils";
 
 import { IdPicker, isDiscordId, isUnsetId, useDirectory } from "./id-picker";
@@ -225,6 +225,30 @@ function ObjectListField({
                 title={titleOf(item, index)}
                 actions={
                   <div className="flex shrink-0">
+                    {value.length > 1 ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Move ${titleOf(item, index)} up`}
+                          disabled={index === 0}
+                          onClick={() => onChange(moveItem(value, index, index - 1))}
+                        >
+                          <ArrowUp />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Move ${titleOf(item, index)} down`}
+                          disabled={index === value.length - 1}
+                          onClick={() => onChange(moveItem(value, index, index + 1))}
+                        >
+                          <ArrowDown />
+                        </Button>
+                      </>
+                    ) : null}
                     <Button
                       type="button"
                       variant="ghost"

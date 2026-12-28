@@ -36,6 +36,37 @@ export type Database = {
         }
         Relationships: []
       }
+      blocked_images: {
+        Row: {
+          active: boolean
+          guild_id: string
+          image_id: string
+          name: string
+          position: number
+          preview: string
+          starter: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          guild_id: string
+          image_id: string
+          name?: string
+          position?: number
+          preview?: string
+          starter?: boolean
+        }
+        Update: {
+          active?: boolean
+          guild_id?: string
+          image_id?: string
+          name?: string
+          position?: number
+          preview?: string
+          starter?: boolean
+        }
+        Relationships: []
+      }
       bot_actions: {
         Row: {
           channel_id: string | null
@@ -46,6 +77,7 @@ export type Database = {
           kind: string
           message: string
           panel: string | null
+          payload: NonNullable<Json>
           requested_by: string
           status: string
         }
@@ -59,6 +91,7 @@ export type Database = {
           kind: string
           message?: string
           panel?: string | null
+          payload?: NonNullable<Json>
           requested_by?: string
           status?: string
         }
@@ -71,6 +104,7 @@ export type Database = {
           kind?: string
           message?: string
           panel?: string | null
+          payload?: NonNullable<Json>
           requested_by?: string
           status?: string
         }
@@ -255,9 +289,11 @@ export type Database = {
           cases: NonNullable<Json>
           channels: NonNullable<Json>
           commands: NonNullable<Json>
+          emojis: NonNullable<Json>
           giveaways: NonNullable<Json>
           guild: NonNullable<Json>
           guild_id: string
+          image_filter: NonNullable<Json>
           leaderboard: NonNullable<Json>
           roles: NonNullable<Json>
           suggestions: NonNullable<Json>
@@ -271,9 +307,11 @@ export type Database = {
           cases?: NonNullable<Json>
           channels?: NonNullable<Json>
           commands?: NonNullable<Json>
+          emojis?: NonNullable<Json>
           giveaways?: NonNullable<Json>
           guild?: NonNullable<Json>
           guild_id: string
+          image_filter?: NonNullable<Json>
           leaderboard?: NonNullable<Json>
           roles?: NonNullable<Json>
           suggestions?: NonNullable<Json>
@@ -286,9 +324,11 @@ export type Database = {
           cases?: NonNullable<Json>
           channels?: NonNullable<Json>
           commands?: NonNullable<Json>
+          emojis?: NonNullable<Json>
           giveaways?: NonNullable<Json>
           guild?: NonNullable<Json>
           guild_id?: string
+          image_filter?: NonNullable<Json>
           leaderboard?: NonNullable<Json>
           roles?: NonNullable<Json>
           suggestions?: NonNullable<Json>

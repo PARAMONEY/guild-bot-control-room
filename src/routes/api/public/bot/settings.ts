@@ -39,6 +39,8 @@ export const Route = createFileRoute("/api/public/bot/settings")({
               status: result.ok ? "done" : "failed",
               message: result.message,
               finished_at: new Date().toISOString(),
+              // Uploaded pictures are only needed until the bot has used them.
+              payload: {},
             })
             .eq("id", result.id)
             .eq("status", "sent");
@@ -46,14 +48,14 @@ export const Route = createFileRoute("/api/public/bot/settings")({
         }
 
         // Hand each waiting request to the bot once; stale ones are left to expire.
-        let actions: { id: string; kind: string; guildId: string; channelId: string | null; panel: string | null }[] = [];
+        let actions: { id: string; kind: string; guildId: string; channelId: string | null; panel: string | null; payload: unknown }[] = [];
         if (parsed.data.actions) {
           const claimed = await supabaseAdmin
             .from("bot_actions")
             .update({ status: "sent" })
             .eq("status", "pending")
             .gt("created_at", new Date(Date.now() - ACTION_TIMEOUT_MS).toISOString())
-            .select("id, kind, guild_id, channel_id, panel");
+            .select("id, kind, guild_id, channel_id, panel, payload");
           if (claimed.error) return Response.json({ error: "Server error" }, { status: 500 });
           actions = claimed.data.map((row) => ({
             id: row.id,
@@ -61,6 +63,7 @@ export const Route = createFileRoute("/api/public/bot/settings")({
             guildId: row.guild_id,
             channelId: row.channel_id,
             panel: row.panel,
+            payload: row.payload,
           }));
         }
 
