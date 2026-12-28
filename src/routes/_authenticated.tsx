@@ -9,16 +9,18 @@ import {
 import {
   Activity,
   BarChart3,
+  Bug,
   Bot,
   Gavel,
   Gift,
-  ImageOff,
+  DoorOpen,
   LayoutDashboard,
   Lightbulb,
   LogOut,
   Palette,
   PlugZap,
   Send,
+  ShieldAlert,
   ShieldOff,
   SlidersHorizontal,
   Smile,
@@ -69,6 +71,8 @@ type NavPath =
   | "/cases"
   | "/blocked-pictures"
   | "/emojis"
+  | "/honeypot"
+  | "/welcome"
   | "/tickets"
   | "/panels"
   | "/giveaways"
@@ -102,7 +106,8 @@ const navGroups: {
     label: "Moderation",
     items: [
       { to: "/cases", title: "Moderation Cases", icon: Gavel },
-      { to: "/blocked-pictures", title: "Blocked pictures", icon: ImageOff },
+      { to: "/blocked-pictures", title: "Scam Blocker", icon: ShieldAlert },
+      { to: "/honeypot", title: "Honey Pot", icon: Bug },
     ],
   },
   {
@@ -115,6 +120,7 @@ const navGroups: {
   {
     label: "Community",
     items: [
+      { to: "/welcome", title: "Welcome & Leave", icon: DoorOpen },
       { to: "/giveaways", title: "Giveaways", icon: Gift },
       { to: "/suggestions", title: "Suggestions", icon: Lightbulb },
       { to: "/emojis", title: "Emojis", icon: Smile },

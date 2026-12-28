@@ -319,7 +319,7 @@ async function guildSummary(client, guild, db) {
 
 module.exports = {
   name: 'dashboard-sync',
-  version: '2.3.0',
+  version: '2.4.0',
   description: 'Connects the bot to the web dashboard',
 
   create(context) {
@@ -396,7 +396,8 @@ module.exports = {
     /** Runs settings through the bot's own checker; throws when the bot would reject them. */
     function validate(name, document) {
       const safe = loader.loadYamlDocuments({ documents: { modules: { [name]: document } } }).modules[name];
-      const result = loader.normalizeModuleDocument(name, safe, { configDirectory });
+      // Card designs for welcome and leave messages are only accepted from a dashboard.
+      const result = loader.normalizeModuleDocument(name, safe, { configDirectory, dashboardCanvas: true });
       components?.validateConfiguredViews?.({ modules: { [name]: result }, theme: baseConfig.theme || loader.DEFAULT_THEME });
       return result;
     }
@@ -626,6 +627,7 @@ module.exports = {
       }
       const details = action.payload && typeof action.payload === 'object' ? action.payload : {};
       if (String(action.kind).startsWith('image_')) return changePictures(action, guild, details);
+      if (action.kind === 'card_preview') return drawCard(action, guild, details);
       if (action.kind === 'emoji_add' || action.kind === 'emoji_remove') {
         const NEEDS = 'The bot needs the "Manage Expressions" permission in your server to change emojis.';
         const me = guild.members?.me;
@@ -641,6 +643,31 @@ module.exports = {
         }
       }
       throw problem('This add-on version does not know that request. Download the newest add-on file.');
+    }
+
+    /** Draws a welcome or leave card with the bot's own renderer and sends the picture to the dashboard. */
+    async function drawCard(action, guild, details) {
+      const canvas = botRequire('modules/WelcomeLeave/canvas');
+      const shared = botRequire('modules/WelcomeLeave/shared');
+      if (typeof canvas?.renderMemberCanvas !== 'function' || typeof shared?.memberPlaceholderValues !== 'function') {
+        throw problem('This bot version cannot draw card previews for the dashboard.');
+      }
+      // The bot itself stands in for the member, so the card shows a real name and avatar.
+      const member = guild.members?.me || await guild.members?.fetchMe?.().catch(() => null);
+      if (!member?.user) throw problem('The bot could not find itself in that server. Try again in a moment.');
+      const values = await shared.memberPlaceholderValues(member, {
+        inviter: { name: client.user.username, count: 0 },
+        templates: [],
+        theme: baseConfig.theme || loader?.DEFAULT_THEME,
+      });
+      let drawn;
+      try { drawn = await canvas.renderMemberCanvas(details.design, values); }
+      catch (error) { throw problem(clip(String(error?.message || 'The bot could not draw this card.'), 400)); }
+      const image = `data:image/png;base64,${drawn.buffer.toString('base64')}`;
+      if (image.length > 2_700_000) throw problem('This card is too detailed to show here. Use a smaller size or a simpler background; your bot can still send it in Discord.');
+      const warnings = (drawn.warnings || []).slice(0, 10).map((warning) => clip(warning, 300));
+      await post('/api/public/bot/preview', { id: String(action.id), image, warnings });
+      return warnings.length ? warnings.join(' ') : 'Preview drawn';
     }
 
     async function changeEmoji(action, guild, details) {

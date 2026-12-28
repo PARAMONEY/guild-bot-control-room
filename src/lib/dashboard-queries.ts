@@ -3,6 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 
 import { allows } from "./access";
 import { getAnalytics } from "./analytics.functions";
+import { getCardPreview } from "./cards.functions";
 import { getBrandImages, getCustomization, getModule, getSearchIndex } from "./customize.functions";
 import { getPanels } from "./panels.functions";
 import { getTeam } from "./team.functions";
@@ -82,4 +83,10 @@ export const serverToolsQuery = (server: string | null) =>
   queryOptions({
     queryKey: ["server-tools", server],
     queryFn: () => getServerTools({ data: { server } }),
+  });
+
+export const cardPreviewQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["card-preview", id],
+    queryFn: () => getCardPreview({ data: { id } }),
   });

@@ -21,16 +21,19 @@ import { Route as AuthenticatedCommandsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticated/connect'
 import { Route as AuthenticatedEmojisRouteImport } from './routes/_authenticated/emojis'
 import { Route as AuthenticatedGiveawaysRouteImport } from './routes/_authenticated/giveaways'
+import { Route as AuthenticatedHoneypotRouteImport } from './routes/_authenticated/honeypot'
 import { Route as AuthenticatedLeaderboardRouteImport } from './routes/_authenticated/leaderboard'
 import { Route as AuthenticatedOverviewRouteImport } from './routes/_authenticated/overview'
 import { Route as AuthenticatedPanelsRouteImport } from './routes/_authenticated/panels'
 import { Route as AuthenticatedSuggestionsRouteImport } from './routes/_authenticated/suggestions'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedTicketsRouteImport } from './routes/_authenticated/tickets'
+import { Route as AuthenticatedWelcomeRouteImport } from './routes/_authenticated/welcome'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings.index'
 import { Route as AuthenticatedSettingsModuleRouteImport } from './routes/_authenticated/settings.$module'
 import { Route as ApiPublicBotGalleryRouteImport } from './routes/api/public/bot/gallery'
 import { Route as ApiPublicBotImageRouteImport } from './routes/api/public/bot/image'
+import { Route as ApiPublicBotPreviewRouteImport } from './routes/api/public/bot/preview'
 import { Route as ApiPublicBotSettingsRouteImport } from './routes/api/public/bot/settings'
 import { Route as ApiPublicBotSyncRouteImport } from './routes/api/public/bot/sync'
 
@@ -94,6 +97,11 @@ const AuthenticatedGiveawaysRoute = AuthenticatedGiveawaysRouteImport.update({
   path: '/giveaways',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedHoneypotRoute = AuthenticatedHoneypotRouteImport.update({
+  id: '/honeypot',
+  path: '/honeypot',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedLeaderboardRoute =
   AuthenticatedLeaderboardRouteImport.update({
     id: '/leaderboard',
@@ -126,6 +134,11 @@ const AuthenticatedTicketsRoute = AuthenticatedTicketsRouteImport.update({
   path: '/tickets',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedWelcomeRoute = AuthenticatedWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSettingsIndexRoute =
   AuthenticatedSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -146,6 +159,11 @@ const ApiPublicBotGalleryRoute = ApiPublicBotGalleryRouteImport.update({
 const ApiPublicBotImageRoute = ApiPublicBotImageRouteImport.update({
   id: '/api/public/bot/image',
   path: '/api/public/bot/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicBotPreviewRoute = ApiPublicBotPreviewRouteImport.update({
+  id: '/api/public/bot/preview',
+  path: '/api/public/bot/preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicBotSettingsRoute = ApiPublicBotSettingsRouteImport.update({
@@ -171,16 +189,19 @@ export interface FileRoutesByFullPath {
   '/connect': typeof AuthenticatedConnectRoute
   '/emojis': typeof AuthenticatedEmojisRoute
   '/giveaways': typeof AuthenticatedGiveawaysRoute
+  '/honeypot': typeof AuthenticatedHoneypotRoute
   '/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/overview': typeof AuthenticatedOverviewRoute
   '/panels': typeof AuthenticatedPanelsRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/tickets': typeof AuthenticatedTicketsRoute
+  '/welcome': typeof AuthenticatedWelcomeRoute
   '/settings/$module': typeof AuthenticatedSettingsModuleRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/api/public/bot/gallery': typeof ApiPublicBotGalleryRoute
   '/api/public/bot/image': typeof ApiPublicBotImageRoute
+  '/api/public/bot/preview': typeof ApiPublicBotPreviewRoute
   '/api/public/bot/settings': typeof ApiPublicBotSettingsRoute
   '/api/public/bot/sync': typeof ApiPublicBotSyncRoute
 }
@@ -196,16 +217,19 @@ export interface FileRoutesByTo {
   '/connect': typeof AuthenticatedConnectRoute
   '/emojis': typeof AuthenticatedEmojisRoute
   '/giveaways': typeof AuthenticatedGiveawaysRoute
+  '/honeypot': typeof AuthenticatedHoneypotRoute
   '/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/overview': typeof AuthenticatedOverviewRoute
   '/panels': typeof AuthenticatedPanelsRoute
   '/suggestions': typeof AuthenticatedSuggestionsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/tickets': typeof AuthenticatedTicketsRoute
+  '/welcome': typeof AuthenticatedWelcomeRoute
   '/settings/$module': typeof AuthenticatedSettingsModuleRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/api/public/bot/gallery': typeof ApiPublicBotGalleryRoute
   '/api/public/bot/image': typeof ApiPublicBotImageRoute
+  '/api/public/bot/preview': typeof ApiPublicBotPreviewRoute
   '/api/public/bot/settings': typeof ApiPublicBotSettingsRoute
   '/api/public/bot/sync': typeof ApiPublicBotSyncRoute
 }
@@ -223,16 +247,19 @@ export interface FileRoutesById {
   '/_authenticated/connect': typeof AuthenticatedConnectRoute
   '/_authenticated/emojis': typeof AuthenticatedEmojisRoute
   '/_authenticated/giveaways': typeof AuthenticatedGiveawaysRoute
+  '/_authenticated/honeypot': typeof AuthenticatedHoneypotRoute
   '/_authenticated/leaderboard': typeof AuthenticatedLeaderboardRoute
   '/_authenticated/overview': typeof AuthenticatedOverviewRoute
   '/_authenticated/panels': typeof AuthenticatedPanelsRoute
   '/_authenticated/suggestions': typeof AuthenticatedSuggestionsRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/tickets': typeof AuthenticatedTicketsRoute
+  '/_authenticated/welcome': typeof AuthenticatedWelcomeRoute
   '/_authenticated/settings/$module': typeof AuthenticatedSettingsModuleRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/api/public/bot/gallery': typeof ApiPublicBotGalleryRoute
   '/api/public/bot/image': typeof ApiPublicBotImageRoute
+  '/api/public/bot/preview': typeof ApiPublicBotPreviewRoute
   '/api/public/bot/settings': typeof ApiPublicBotSettingsRoute
   '/api/public/bot/sync': typeof ApiPublicBotSyncRoute
 }
@@ -250,16 +277,19 @@ export interface FileRouteTypes {
     | '/connect'
     | '/emojis'
     | '/giveaways'
+    | '/honeypot'
     | '/leaderboard'
     | '/overview'
     | '/panels'
     | '/suggestions'
     | '/team'
     | '/tickets'
+    | '/welcome'
     | '/settings/$module'
     | '/settings/'
     | '/api/public/bot/gallery'
     | '/api/public/bot/image'
+    | '/api/public/bot/preview'
     | '/api/public/bot/settings'
     | '/api/public/bot/sync'
   fileRoutesByTo: FileRoutesByTo
@@ -275,16 +305,19 @@ export interface FileRouteTypes {
     | '/connect'
     | '/emojis'
     | '/giveaways'
+    | '/honeypot'
     | '/leaderboard'
     | '/overview'
     | '/panels'
     | '/suggestions'
     | '/team'
     | '/tickets'
+    | '/welcome'
     | '/settings/$module'
     | '/settings'
     | '/api/public/bot/gallery'
     | '/api/public/bot/image'
+    | '/api/public/bot/preview'
     | '/api/public/bot/settings'
     | '/api/public/bot/sync'
   id:
@@ -301,16 +334,19 @@ export interface FileRouteTypes {
     | '/_authenticated/connect'
     | '/_authenticated/emojis'
     | '/_authenticated/giveaways'
+    | '/_authenticated/honeypot'
     | '/_authenticated/leaderboard'
     | '/_authenticated/overview'
     | '/_authenticated/panels'
     | '/_authenticated/suggestions'
     | '/_authenticated/team'
     | '/_authenticated/tickets'
+    | '/_authenticated/welcome'
     | '/_authenticated/settings/$module'
     | '/_authenticated/settings/'
     | '/api/public/bot/gallery'
     | '/api/public/bot/image'
+    | '/api/public/bot/preview'
     | '/api/public/bot/settings'
     | '/api/public/bot/sync'
   fileRoutesById: FileRoutesById
@@ -321,6 +357,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ApiPublicBotGalleryRoute: typeof ApiPublicBotGalleryRoute
   ApiPublicBotImageRoute: typeof ApiPublicBotImageRoute
+  ApiPublicBotPreviewRoute: typeof ApiPublicBotPreviewRoute
   ApiPublicBotSettingsRoute: typeof ApiPublicBotSettingsRoute
   ApiPublicBotSyncRoute: typeof ApiPublicBotSyncRoute
 }
@@ -411,6 +448,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGiveawaysRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/honeypot': {
+      id: '/_authenticated/honeypot'
+      path: '/honeypot'
+      fullPath: '/honeypot'
+      preLoaderRoute: typeof AuthenticatedHoneypotRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/leaderboard': {
       id: '/_authenticated/leaderboard'
       path: '/leaderboard'
@@ -453,6 +497,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTicketsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/welcome': {
+      id: '/_authenticated/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof AuthenticatedWelcomeRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings/': {
       id: '/_authenticated/settings/'
       path: '/settings'
@@ -479,6 +530,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/bot/image'
       fullPath: '/api/public/bot/image'
       preLoaderRoute: typeof ApiPublicBotImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/bot/preview': {
+      id: '/api/public/bot/preview'
+      path: '/api/public/bot/preview'
+      fullPath: '/api/public/bot/preview'
+      preLoaderRoute: typeof ApiPublicBotPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/bot/settings': {
@@ -508,12 +566,14 @@ interface AuthenticatedRouteChildren {
   AuthenticatedConnectRoute: typeof AuthenticatedConnectRoute
   AuthenticatedEmojisRoute: typeof AuthenticatedEmojisRoute
   AuthenticatedGiveawaysRoute: typeof AuthenticatedGiveawaysRoute
+  AuthenticatedHoneypotRoute: typeof AuthenticatedHoneypotRoute
   AuthenticatedLeaderboardRoute: typeof AuthenticatedLeaderboardRoute
   AuthenticatedOverviewRoute: typeof AuthenticatedOverviewRoute
   AuthenticatedPanelsRoute: typeof AuthenticatedPanelsRoute
   AuthenticatedSuggestionsRoute: typeof AuthenticatedSuggestionsRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedTicketsRoute: typeof AuthenticatedTicketsRoute
+  AuthenticatedWelcomeRoute: typeof AuthenticatedWelcomeRoute
   AuthenticatedSettingsModuleRoute: typeof AuthenticatedSettingsModuleRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
 }
@@ -528,12 +588,14 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedConnectRoute: AuthenticatedConnectRoute,
   AuthenticatedEmojisRoute: AuthenticatedEmojisRoute,
   AuthenticatedGiveawaysRoute: AuthenticatedGiveawaysRoute,
+  AuthenticatedHoneypotRoute: AuthenticatedHoneypotRoute,
   AuthenticatedLeaderboardRoute: AuthenticatedLeaderboardRoute,
   AuthenticatedOverviewRoute: AuthenticatedOverviewRoute,
   AuthenticatedPanelsRoute: AuthenticatedPanelsRoute,
   AuthenticatedSuggestionsRoute: AuthenticatedSuggestionsRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedTicketsRoute: AuthenticatedTicketsRoute,
+  AuthenticatedWelcomeRoute: AuthenticatedWelcomeRoute,
   AuthenticatedSettingsModuleRoute: AuthenticatedSettingsModuleRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
 }
@@ -548,6 +610,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ApiPublicBotGalleryRoute: ApiPublicBotGalleryRoute,
   ApiPublicBotImageRoute: ApiPublicBotImageRoute,
+  ApiPublicBotPreviewRoute: ApiPublicBotPreviewRoute,
   ApiPublicBotSettingsRoute: ApiPublicBotSettingsRoute,
   ApiPublicBotSyncRoute: ApiPublicBotSyncRoute,
 }

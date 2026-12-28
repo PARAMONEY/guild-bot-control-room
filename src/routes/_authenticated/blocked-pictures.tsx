@@ -1,9 +1,10 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { ImageOff, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ToolActivity, sendBlocker, useServerTools, useToolRequest, waitingNames } from "@/components/dashboard/tool-requests";
+import { DraftIssues, DraftStatus, ModuleSectionEditor, SaveBar, useModuleDraft } from "@/components/dashboard/module-draft";
 import { ConnectPrompt, EmptyState, PageHeader, Panel } from "@/components/dashboard/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,9 +15,9 @@ import { prepareBlockedPicture } from "@/lib/image-resize";
 export const Route = createFileRoute("/_authenticated/blocked-pictures")({
   head: () => ({
     meta: [
-      { title: "Blocked pictures · Bot Dashboard" },
+      { title: "Scam Blocker · Bot Dashboard" },
       { name: "description", content: "Pictures your bot deletes on sight, such as scam screenshots. Add your own or switch the standard ones off." },
-      { property: "og:title", content: "Blocked pictures · Bot Dashboard" },
+      { property: "og:title", content: "Scam Blocker · Bot Dashboard" },
       { property: "og:description", content: "Pictures your bot deletes on sight, such as scam screenshots. Add your own or switch the standard ones off." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -34,11 +35,11 @@ function Tag({ children }: { children: string }) {
 
 function BlockedPicturesPage() {
   const { snapshot } = useDashboard();
-  const { server: chosenServer } = Route.useSearch();
   const server = snapshot?.guildId ?? null;
   const canEdit = useCanEdit();
   const connected = useBotConnected();
   const tools = useServerTools(server);
+  const draft = useModuleDraft("moderation");
   const blocker = sendBlocker(server, connected, canEdit);
 
   const [picture, setPicture] = useState<string | null>(null);
@@ -68,26 +69,19 @@ function BlockedPicturesPage() {
   return (
     <>
       <PageHeader
-        title="Blocked pictures"
+        title="Scam Blocker"
         description="Your bot deletes messages that contain one of these pictures or a close copy — handy against scam screenshots that keep coming back."
+        action={<DraftStatus draft={draft} />}
       />
+      <DraftIssues draft={draft} />
       {!snapshot ? <ConnectPrompt /> : null}
       <div className="space-y-4">
         {data && !data.filterEnabled ? (
           <Panel className="grid grid-cols-1 items-center gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
             <p className="text-sm leading-relaxed">
               <span className="font-medium">Picture blocking is switched off.</span>{" "}
-              <span className="text-muted-foreground">The list below is kept, but nothing is deleted until you turn it on.</span>
+              <span className="text-muted-foreground">The list below is kept, but nothing is deleted until you turn it on under Settings at the bottom of this page.</span>
             </p>
-            <Button asChild size="sm" variant="outline" className="justify-self-start sm:justify-self-end">
-              <Link
-                to="/settings/$module"
-                params={{ module: "moderation" }}
-                search={{ ...(chosenServer ? { server: chosenServer } : {}), section: "ImageFilter" }}
-              >
-                Open its settings
-              </Link>
-            </Button>
           </Panel>
         ) : null}
 
@@ -219,7 +213,13 @@ function BlockedPicturesPage() {
         </Panel>
 
         <ToolActivity actions={data?.actions ?? []} kinds={[...ALL_KINDS]} />
+
+        <div>
+          <h2 className="mb-3 font-semibold">Settings</h2>
+          <ModuleSectionEditor draft={draft} section="ImageFilter" />
+        </div>
       </div>
+      <SaveBar draft={draft} />
     </>
   );
 }

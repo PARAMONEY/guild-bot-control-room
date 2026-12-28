@@ -185,6 +185,36 @@ export type Database = {
         }
         Relationships: []
       }
+      card_previews: {
+        Row: {
+          action_id: string
+          created_at: string
+          image: string
+          warnings: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          action_id: string
+          created_at?: string
+          image: string
+          warnings?: NonNullable<Json>
+        }
+        Update: {
+          action_id?: string
+          created_at?: string
+          image?: string
+          warnings?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_previews_action_id_fkey"
+            columns: ["action_id"]
+            isOneToOne: true
+            referencedRelation: "bot_actions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       command_catalog: {
         Row: {
           description: string
