@@ -25,10 +25,10 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-col items-start justify-between gap-4 border-b border-border pb-6 lg:flex-row lg:items-center">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-[28px]">{title}</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
       {action}
     </div>
@@ -37,7 +37,7 @@ export function PageHeader({
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-xl border border-border bg-card", className)}>{children}</div>
+    <div className={cn("min-w-0 rounded-lg border border-border bg-card", className)}>{children}</div>
   );
 }
 
@@ -78,14 +78,14 @@ export function StatCard({
   tone?: Tone;
 }) {
   return (
-    <Panel className="p-4">
+    <Panel className="p-4 md:p-5">
       <div className="flex items-center gap-3">
         <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", toneClasses[tone])}>
           <Icon className="size-4" />
         </span>
         <span className="truncate text-sm text-muted-foreground">{label}</span>
       </div>
-      <p className="mt-3 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="mt-4 text-[28px] font-semibold leading-none tracking-tight tabular-nums">{value}</p>
     </Panel>
   );
 }
@@ -130,10 +130,10 @@ export function EmptyState({ icon: Icon, title, hint }: { icon: LucideIcon; titl
 export function ConnectPrompt() {
   const canConnect = useDashboard().isOwner;
   return (
-    <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 p-3 pl-4">
+    <div className="mb-6 grid grid-cols-1 items-center gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="flex min-w-0 items-center gap-3">
-        <PlugZap className="size-5 shrink-0 text-warning" />
-        <p className="min-w-0 text-sm">
+        <PlugZap className="size-4 shrink-0 text-muted-foreground" />
+        <p className="min-w-0 text-sm leading-relaxed">
           <span className="font-medium">Your bot isn't online yet.</span>{" "}
           <span className="text-muted-foreground">
             Live numbers appear once it connects. Anything you change now is saved and applied then.
@@ -141,7 +141,7 @@ export function ConnectPrompt() {
         </p>
       </div>
       {canConnect ? (
-        <Button asChild size="sm" variant="outline" className="shrink-0">
+        <Button asChild size="sm" variant="outline" className="justify-self-start shrink-0 sm:justify-self-end">
           <Link to="/connect">Connect</Link>
         </Button>
       ) : null}

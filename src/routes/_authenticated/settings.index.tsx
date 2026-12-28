@@ -153,11 +153,11 @@ function SettingsPage() {
           <EmptyState icon={SlidersHorizontal} title="No modules found" hint="Modules appear here once your bot connects." />
         </Panel>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {modules.map((m) => (
             <div
               key={m.module}
-              className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50"
+              className="group grid min-h-28 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-lg border border-border bg-card p-5 transition-colors hover:border-primary/40"
             >
               <Link
                 to="/settings/$module"
@@ -166,7 +166,7 @@ function SettingsPage() {
                 className="min-w-0"
               >
                 <span className="flex items-center gap-1.5">
-                  <span className="truncate font-medium">{m.label}</span>
+                  <span className="min-w-0 text-sm font-medium leading-relaxed">{m.label}</span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </span>
                 <span className="mt-2 flex flex-wrap gap-2">

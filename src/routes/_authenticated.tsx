@@ -4,12 +4,14 @@ import {
   createFileRoute,
   redirect,
   useRouter,
+  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import {
   Activity,
   BarChart3,
   Bot,
+  ChevronRight,
   Gavel,
   Gift,
   LayoutDashboard,
@@ -174,7 +176,7 @@ function NavLinks() {
       {groups.map((group) => (
         <SidebarGroup key={group.label ?? "main"}>
           {group.label ? (
-            <SidebarGroupLabel className="text-[11px] uppercase tracking-widest text-muted-foreground">
+            <SidebarGroupLabel className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               {group.label}
             </SidebarGroupLabel>
           ) : null}
@@ -182,7 +184,7 @@ function NavLinks() {
             <SidebarMenu>
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.to}>
-                  <SidebarMenuButton asChild className="h-9">
+                  <SidebarMenuButton asChild className="h-10 rounded-md px-3 text-[13px] data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-semibold">
                     <Link
                       to={item.to}
                       search={search}
@@ -207,6 +209,10 @@ function DashboardLayout() {
   const dashboard = useDashboard();
   const router = useRouter();
   const navigate = Route.useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const currentPage = navGroups.flatMap((group) => group.items).find((item) =>
+    pathname === item.to || pathname.startsWith(`${item.to}/`),
+  )?.title ?? "Dashboard";
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -244,7 +250,7 @@ function DashboardLayout() {
   return (
     <SidebarProvider>
       <Sidebar>
-        <SidebarHeader className="gap-3 p-4">
+        <SidebarHeader className="gap-4 border-b border-sidebar-border px-5 py-5">
           <div className="flex items-center gap-3">
             <Avatar className="size-9 shrink-0 rounded-lg">
               {bot?.avatarUrl ? <AvatarImage src={bot.avatarUrl} alt="" /> : null}
@@ -277,7 +283,7 @@ function DashboardLayout() {
             </Select>
           ) : null}
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="gap-1 px-2 py-3">
           <NavLinks />
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border p-3">
@@ -301,11 +307,21 @@ function DashboardLayout() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur md:hidden">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
+          <div className="flex min-w-0 items-center gap-3">
           <SidebarTrigger aria-label="Open menu" />
-          <span className="truncate font-semibold">{botName}</span>
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="hidden text-muted-foreground sm:inline">Dashboard</span>
+            <ChevronRight className="hidden size-3.5 text-muted-foreground sm:block" />
+            <span className="truncate font-medium">{currentPage}</span>
+          </div>
+          </div>
+          <span className="flex shrink-0 items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground">
+            <span className={`size-1.5 rounded-full ${bot ? "bg-success" : "bg-muted-foreground"}`} />
+            {bot ? "Connected" : "Not connected"}
+          </span>
         </header>
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-10">
+        <div className="mx-auto w-full max-w-7xl px-4 py-6 pb-12 md:px-8 md:py-8 lg:px-10">
           <Outlet />
         </div>
       </SidebarInset>
