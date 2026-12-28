@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+
+- The Discord bot runs on the user's own host; the dashboard never talks to Discord or the bot's MongoDB. The bot add-on (`public/dashboard-sync.js`) pushes read-only snapshots to `/api/public/bot/sync`. Why: the bot's database is not reachable from the hosted app.
+- The add-on and the dashboard share one payload contract in `src/lib/sync-schema.ts`; change both together. Why: the route rejects payloads that don't match.
+- The sync route authenticates with a connection key stored only as a SHA-256 hash in `bot_connections`. Why: a leaked database row must not expose a usable key.
+- Dashboard pages live under `src/routes/_authenticated/` (client-rendered, session in the browser) and read through `useDashboard()`; access is owner-only via `user_roles`/`has_role`, checked again in every server function.
+- Dark-only theme: colour tokens are defined once for `:root, .dark` in `src/styles.css`.
