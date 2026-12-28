@@ -1,23 +1,47 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Loader2 } from "lucide-react";
+import { useEffect } from "react";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { supabase } from "@/integrations/supabase/client";
+
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Bot Dashboard" },
+      {
+        name: "description",
+        content: "Live overview of your Discord bot: servers, commands, moderation, tickets and more.",
+      },
+      { property: "og:title", content: "Bot Dashboard" },
+      {
+        property: "og:description",
+        content: "Live overview of your Discord bot: servers, commands, moderation, tickets and more.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+// Sends signed-in visitors to the dashboard and everyone else to sign-in. The session
+// lives in the browser, so the choice is made after the page loads.
 function Index() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      void navigate({ to: data.session ? "/overview" : "/auth", replace: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [navigate]);
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">
+      <Loader2 className="size-5 animate-spin" aria-label="Loading" />
     </div>
   );
 }
